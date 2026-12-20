@@ -1,5 +1,11 @@
 # t-router – WiFi router for the LilyGO T-Deck
 
+[![License](https://img.shields.io/github/license/steitec/t-router)](LICENSE)
+[![Hardware](https://img.shields.io/badge/hardware-LilyGO%20T--Deck%20%2F%20Plus-blue)](https://lilygo.cc/products/t-deck)
+[![ESP32-S3](https://img.shields.io/badge/chip-ESP32--S3-orange)](https://www.espressif.com/en/products/socs/esp32-s3)
+[![T-Boot](https://img.shields.io/badge/runs%20under-T--Boot-teal)](https://github.com/steitec/t-boot)
+[![Wiki](https://img.shields.io/badge/docs-wiki-informational)](https://github.com/steitec/t-router/wiki)
+
 **t-router** turns the **LilyGO T-Deck** and **T-Deck Plus** into a small WiFi router: it connects to an existing WiFi
 (the *uplink*) and opens its own, with NAT in between. Everything is set up **on the T-Deck itself**, with display,
 keyboard, trackball and touch. No PC and no browser needed. It runs as a slot of
@@ -7,6 +13,17 @@ keyboard, trackball and touch. No PC and no browser needed. It runs as a slot of
 
 Use it to share one hotel or guest login with several devices, to put test devices into their own network, or to extend
 a WiFi.
+
+<p>
+<img src="https://raw.githubusercontent.com/wiki/steitec/t-router/images/home.png" alt="Start screen" width="320">
+<img src="https://raw.githubusercontent.com/wiki/steitec/t-router/images/qr.png" alt="QR code for phones" width="320">
+</p>
+<p>
+<img src="https://raw.githubusercontent.com/wiki/steitec/t-router/images/uplink.png" alt="List of networks" width="320">
+<img src="https://raw.githubusercontent.com/wiki/steitec/t-router/images/ports.png" alt="Port forwards" width="320">
+</p>
+
+**Documentation with more screenshots: [Wiki](https://github.com/steitec/t-router/wiki)** · [Changelog](CHANGELOG.md)
 
 ## Features
 
