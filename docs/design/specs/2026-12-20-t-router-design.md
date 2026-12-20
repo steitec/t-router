@@ -1,6 +1,6 @@
 # t-router: WLAN-NAT-Router für das T-Deck – Design
 
-Stand: 2026-12-20 · Status: zur Freigabe
+Stand: 2026-12-20 · Status: freigegeben
 
 ## Ziel und Warum
 
