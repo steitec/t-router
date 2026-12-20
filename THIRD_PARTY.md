@@ -20,6 +20,6 @@ Linked into the firmware, not part of this repository:
 | [ESP-IDF](https://github.com/espressif/esp-idf) 5.5.4 with FreeRTOS, lwIP, Mbed TLS, wpa_supplicant | Apache-2.0, MIT, BSD-3-Clause; WiFi libraries: Espressif binary license (for use on Espressif chips) |
 | [LVGL](https://github.com/lvgl/lvgl) 9.2 | MIT, (c) LVGL Kft |
 | QR Code generator (in LVGL) | MIT, (c) Project Nayuki |
-| Montserrat font (in LVGL) | SIL Open Font License 1.1 |
+| Montserrat font and Font Awesome 5 symbols (in LVGL) | SIL Open Font License 1.1 |
 
 License texts: [licenses/](licenses).
