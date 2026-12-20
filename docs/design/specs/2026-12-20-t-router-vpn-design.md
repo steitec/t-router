@@ -95,6 +95,7 @@ mit Hinweistext". Keine Zugangsdaten.
 - **Vertrauen nur für Netze mit Passwort:** ein offenes Netz kann jeder unter demselben Namen nachstellen. Der Schalter steht
   auf der Seite VPN, bis zu vier Netze werden gemerkt.
 - **Zweites Merkmal für "Tunnel tot":** 20 s lang gesendet, aber nichts Gültiges empfangen.
+- **Kein Dauerlauf über 12 Stunden:** stattdessen vier Minuten über die Schlüsselerneuerung hinweg, Speicher gleichbleibend.
 - **Prüfadresse:** mit Cloudflare-VPN `cp.cloudflare.com`, mit eigener Datei `connectivitycheck.gstatic.com`. Die Prüfung läuft
   nur, wenn der Tunnel nicht binnen 2 s steht.
 
