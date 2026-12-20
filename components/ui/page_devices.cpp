@@ -260,6 +260,10 @@ void showPorts() {
     section(kAmber);
     lv_obj_t *f;
     lv_obj_t *c = screen("Port forwards", showHome, &f);
+    router_status_t r;
+    router_get_status(&r);
+    if (r.tunnel || r.blocked)
+        label(c, "With the VPN reachable only from the uplink's own network.", kGrey, &lv_font_montserrat_12);
     bool any = false;
     for (int i = 0; i < PORTMAP_MAX; ++i) {
         const portmap_table_entry &p = portmap_tab[i];

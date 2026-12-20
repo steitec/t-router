@@ -1,6 +1,6 @@
 # t-router 0.2: VPN ohne Konto und mehr Privatsphäre
 
-Datum: 2026-12-20 · Status: zur Freigabe
+Datum: 2026-12-20 · Status: freigegeben am 2026-12-20
 
 ## Ziel
 
@@ -87,6 +87,16 @@ mit Hinweistext". Keine Zugangsdaten.
 - Abruf höchstens einmal am Tag und nur durch das VPN, dazu wenn die Verbindung zum Anbieter dauerhaft scheitert, dann nur
   nach Nachfrage.
 - Neue Arten von Diensten brauchen neue Firmware; die Liste ändert nur Daten.
+
+## Änderungen beim Bau
+
+- **Signatur ECDSA P-256 statt Ed25519:** ist in Mbed TLS schon enthalten (Ed25519 nicht) und entspricht dem Verfahren der
+  T-Boot-Updates.
+- **Vertrauen nur für Netze mit Passwort:** ein offenes Netz kann jeder unter demselben Namen nachstellen. Der Schalter steht
+  auf der Seite VPN, bis zu vier Netze werden gemerkt.
+- **Zweites Merkmal für "Tunnel tot":** 20 s lang gesendet, aber nichts Gültiges empfangen.
+- **Prüfadresse:** mit Cloudflare-VPN `cp.cloudflare.com`, mit eigener Datei `connectivitycheck.gstatic.com`. Die Prüfung läuft
+  nur, wenn der Tunnel nicht binnen 2 s steht.
 
 ## Aufbau
 

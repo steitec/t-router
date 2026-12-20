@@ -31,6 +31,8 @@ a WiFi.
 
 - **Uplink:** scan and choose, hidden networks by hand, WPA/WPA2/WPA3 or open, DHCP or fixed IP. Without any setup
   it uses the WiFi saved in T-Boot.
+- **VPN for public WiFi:** free, without an account, on with one click. While it is not connected, devices get no internet
+  (kill switch). Or use your own WireGuard file.
 - **Own WiFi:** up to 8 devices, random password on the first start, **QR code** to connect a phone, WPA2 or WPA2/WPA3.
 - **Devices:** who is connected, with name, address, signal and traffic.
 - **Fixed IPs** (10) and **port forwards** (32, TCP and UDP).
@@ -61,6 +63,30 @@ SD card and install it in T-Boot: **SD** → file → slot. Or build it (see bel
 | **More** | fixed IPs, DNS server, country, about, reset settings, back to T-Boot |
 
 Roll the trackball to move, click to choose; Enter in a text field goes to the next one.
+
+## VPN
+
+A hotel or cafe can see which addresses your devices visit. With the VPN it sees only encrypted data to one server.
+
+- **Free VPN:** **VPN** on the start screen → *Accept and switch on*. t-router registers itself at Cloudflare WARP, openly as
+  `t-router`, with nothing but a new key. No account, no e-mail. Before you accept
+  [Cloudflare's terms](https://www.cloudflare.com/application/terms/), nothing is sent to Cloudflare.
+- **Kill switch:** devices get no internet and no DNS answers until the VPN is connected, also right after the start. Your own
+  network stays reachable.
+- **Login pages:** if the WiFi wants a login first, t-router says so. *Log in now* opens the internet for at most 10 minutes.
+- **Own file:** a WireGuard `.conf` from the SD card (main folder or `/wireguard`): IPv4, one server, all traffic.
+- **Trusted networks**, such as the one at home, can do without the VPN. Only networks with a password.
+- In foreign networks t-router uses its own MAC address for each network and sends no device name.
+
+What it does not do:
+
+- It does **not make you anonymous**. Logins, cookies and the browser still tell websites who you are, and the VPN provider sees
+  your address and which servers you use.
+- It protects only devices that are connected to t-router. **Turn off automatic network switching on your phone**, otherwise it
+  may change to mobile data or another WiFi unnoticed. Check at <https://www.cloudflare.com/cdn-cgi/trace>: `warp=on`.
+- Cloudflare offers WARP for its own app. This way in is not official and may stop working at any time. t-router is not made or
+  endorsed by Cloudflare. If it stops, the kill switch keeps the internet closed until you decide otherwise.
+- The VPN costs speed, see below.
 
 ## Good to know
 
@@ -107,6 +133,8 @@ components/crash_log/      reason of the last crash
 components/settings/       everything stored in NVS
 components/tdeck_hw/       display, keyboard, trackball, touch, sleep
 components/ui/             screens
+components/vpn/            VPN: states, tunnel, registration, login pages, server list
+components/esp_wireguard/  WireGuard for lwIP
 test/                      host tests, simulated WiFi device
 ```
 

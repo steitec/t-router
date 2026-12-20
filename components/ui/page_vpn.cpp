@@ -224,8 +224,8 @@ void showVpn() {
     button(c, "Own WireGuard file", [](lv_event_t *) { showVpnFiles(); });
     if (v.registered)
         button(c, "Delete registration", [](lv_event_t *) {
-            confirm("Delete registration?", "Removes t-router's registration at Cloudflare and its keys here. The free VPN "
-                                            "can be set up again at any time.", "Delete", [] {
+            confirm("Delete registration?", "Removes t-router's registration at Cloudflare and its keys here, and switches "
+                                            "the VPN off. It can be set up again at any time.", "Delete", [] {
                 vpn_delete_registration();
                 showVpn();
             }, showVpn);

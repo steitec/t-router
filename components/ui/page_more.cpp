@@ -78,6 +78,7 @@ void showAbout() {
     label(c, "MIT License, (c) 2026 Ralf Steinert\n"
              "Port forwards, fixed IPs and counters: (c) 2026 martin-ger, MIT "
              "(github.com/martin-ger/esp32_ethernet_router)\n"
+             "WireGuard: (c) 2021 Daniel Hope, Kenta Ida, BSD-3-Clause\n"
              "DHCP server, ESP-IDF: Espressif Systems, Apache 2.0\n"
              "LVGL: LVGL Kft, MIT\n"
              "QR Code generator: Project Nayuki, MIT", kGrey, &lv_font_montserrat_12);
