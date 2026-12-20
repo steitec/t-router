@@ -6,3 +6,12 @@ target_include_directories(test_logic PRIVATE ../../components/router_logic/incl
 target_compile_options(test_logic PRIVATE -Wall -Wextra -Werror -fsanitize=address,undefined -g)
 target_link_options(test_logic PRIVATE -fsanitize=address,undefined)
 add_test(NAME logic COMMAND test_logic)
+
+# reservations and port forwards with a stand-in for NVS and the NAT of lwIP
+add_executable(test_tables test_tables.c ../../components/router_tables/dhcp_manager.c
+               ../../components/router_tables/portmap.c ../../components/router_logic/router_logic.c)
+target_include_directories(test_tables PRIVATE stubs ../../components/router_tables/include
+                           ../../components/router_logic/include ../../components/settings/include)
+target_compile_options(test_tables PRIVATE -Wall -Wextra -Werror -fsanitize=address,undefined -g)
+target_link_options(test_tables PRIVATE -fsanitize=address,undefined)
+add_test(NAME tables COMMAND test_tables)

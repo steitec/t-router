@@ -1,0 +1,33 @@
+// t-router: WiFi NAT router for the LilyGO T-Deck, runs as a T-Boot slot
+#include <esp_log.h>
+#include <freertos/FreeRTOS.h>
+#include <freertos/task.h>
+#include <lvgl.h>
+
+#include "debug_console.h"
+#include "router.h"
+#include "settings.h"
+#include "tdeck.h"
+#include "ui.h"
+
+// Display, input and serial console share one task: LVGL is not thread-safe.
+static void uiTask(void *) {
+    Display::begin();
+    Input::begin();
+    PowerSave::begin();
+    Ui::begin();
+    DebugConsole::begin();
+    for (;;) {
+        DebugConsole::poll();
+        PowerSave::loop();
+        const uint32_t wait = lv_timer_handler();
+        vTaskDelay(pdMS_TO_TICKS(wait < 5 ? 5 : wait > 20 ? 20 : wait));
+    }
+}
+
+extern "C" void app_main() {
+    Power::begin();
+    settings_init();
+    router_start();
+    xTaskCreatePinnedToCore(uiTask, "ui", 12288, nullptr, 4, nullptr, 1);
+}
