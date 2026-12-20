@@ -91,7 +91,7 @@ void showFixedIp() {
     lv_obj_t *c = screen("Fixed IP", showDevice);
     fName = field(c, "Name", device.name, "e.g. raspi", false, DHCP_RESERVATION_NAME_LEN - 1);
     fIp = field(c, "IP address", reserved || device.ip ? ipText(reserved ? reserved : device.ip) : "", nullptr, false, 15);
-    button(c, "Save", [](lv_event_t *) {
+    primary(button(c, "Save", [](lv_event_t *) {
         router_status_t r;
         router_get_status(&r);
         uint32_t ip;
@@ -121,7 +121,7 @@ void showFixedIp() {
         strlcpy(device.name, text(fName).c_str(), sizeof(device.name));
         if (now) showDevice();
         else message("Fixed IP", "Saved. The device gets the address the next time it connects.", showDevice);
-    });
+    }));
     if (reserved)
         button(c, "Remove", [](lv_event_t *) {
             confirm("Remove the fixed IP?", "Port forwards to this device are removed too.", "Remove", removeFixedIp, showFixedIp);
@@ -183,7 +183,7 @@ void showForward() {
     fInner = field(c, "Inner port", "", "80", false, 5);
     lv_textarea_set_accepted_chars(fOuter, "0123456789");
     lv_textarea_set_accepted_chars(fInner, "0123456789");
-    button(c, "Save", saveForward);
+    primary(button(c, "Save", saveForward));
     fError = label(c, "", kRed);
     focus(fOuter);
 }
@@ -217,6 +217,7 @@ portmap_table_entry removing;
 
 namespace Ui {
 void showDevices() {
+    section(kViolet);
     fromPorts = false;
     load(false);
     shownKey = listKey();
@@ -230,7 +231,7 @@ void showDevices() {
         }, i);
         if (!first) first = r;
     }
-    if (!first) button(c, "Show QR code", [](lv_event_t *) { showQr(); });
+    if (!first) primary(button(c, "Show QR code", [](lv_event_t *) { showQr(); }));
     else focus(first);
     poll(refreshList, 1000);
 }
@@ -256,6 +257,7 @@ void showReservations() {
 }
 
 void showPorts() {
+    section(kAmber);
     lv_obj_t *f;
     lv_obj_t *c = screen("Port forwards", showHome, &f);
     bool any = false;
@@ -276,6 +278,6 @@ void showPorts() {
                 }, i);
     }
     if (!any) label(c, "None. A forward makes a device behind t-router reachable from the uplink's network.", kGrey);
-    focus(button(f, LV_SYMBOL_PLUS " New", [](lv_event_t *) { pickDevice(); }, nullptr, true));
+    focus(primary(button(f, LV_SYMBOL_PLUS " New", [](lv_event_t *) { pickDevice(); }, nullptr, true)));
 }
 }  // namespace Ui

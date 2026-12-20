@@ -7,7 +7,7 @@
 using namespace Kit;
 
 namespace {
-lv_obj_t *upName, *upInfo, *apName, *apInfo, *traffic, *total, *note;
+lv_obj_t *upName, *upInfo, *apName, *apInfo, *down, *up, *total, *note;
 
 std::string ip(uint32_t v) {
     char s[16];
@@ -21,7 +21,7 @@ std::string uplinkText(const router_status_t &r, lv_color_t &color) {
     switch (r.uplink) {
         case UPLINK_OFF: return "not set up";
         case UPLINK_UP:
-            color = kTeal;
+            color = kGreen;
             return ip(r.ip) + "   " + std::to_string(r.rssi) + " dBm";
         case UPLINK_GETTING_IP: return r.fail == FAIL_NO_IP ? "connected, but no IP address" : "getting an address...";
         case UPLINK_CONNECTING:
@@ -55,11 +55,12 @@ void refresh(lv_timer_t *) {
     setText(apInfo, r.ap_up ? ip(r.ap_ip) + "   " + std::to_string(r.clients) + (r.clients == 1 ? " device" : " devices") +
                                   "   ch " + std::to_string(r.channel)
                             : "off");
-    lv_obj_set_style_text_color(apInfo, r.ap_up ? kTeal : kAmber, 0);
+    lv_obj_set_style_text_color(apInfo, r.ap_up ? kGreen : kAmber, 0);
     char a[20], b[20];
     rl_format_rate(r.down_bps, a, sizeof(a));
     rl_format_rate(r.up_bps, b, sizeof(b));
-    setText(traffic, std::string(LV_SYMBOL_DOWN " ") + a + "   " LV_SYMBOL_UP " " + b);
+    setText(down, std::string(LV_SYMBOL_DOWN " ") + a);
+    setText(up, std::string(LV_SYMBOL_UP " ") + b);
     rl_format_bytes(r.down_bytes, a, sizeof(a));
     rl_format_bytes(r.up_bytes, b, sizeof(b));
     setText(total, std::string("total  ") + a + " / " + b);
@@ -67,8 +68,8 @@ void refresh(lv_timer_t *) {
     setText(note, err ? err : r.conflict_ip ? "Both networks use the same addresses" : "");
 }
 
-lv_obj_t *block(lv_obj_t *parent, const char *title, lv_obj_t **name, lv_obj_t **info) {
-    label(parent, title, kGrey, &lv_font_montserrat_12);
+lv_obj_t *block(lv_obj_t *parent, const char *title, lv_color_t color, lv_obj_t **name, lv_obj_t **info) {
+    label(parent, title, color, &lv_font_montserrat_12);
     *name = label(parent, "", kWhite, &lv_font_montserrat_16);
     lv_label_set_long_mode(*name, LV_LABEL_LONG_DOT);
     lv_obj_set_height(*name, 20);
@@ -80,7 +81,7 @@ lv_obj_t *block(lv_obj_t *parent, const char *title, lv_obj_t **name, lv_obj_t *
 namespace Ui {
 void begin() {
     lv_display_t *d = lv_display_get_default();
-    lv_display_set_theme(d, lv_theme_default_init(d, kTeal, kAmber, true, &lv_font_montserrat_14));
+    lv_display_set_theme(d, lv_theme_default_init(d, kTeal, kBlue, true, &lv_font_montserrat_14));
     settings_t s;
     settings_get(&s);
     char ssid[33], psk[64];
@@ -90,20 +91,21 @@ void begin() {
 }
 
 void showHome() {
+    section(kTeal);
     lv_obj_t *f;
     lv_obj_t *c = screen("t-router", nullptr, &f);
     lv_obj_set_style_pad_row(c, 1, 0);
-    block(c, "UPLINK", &upName, &upInfo);
-    block(c, "MY WIFI", &apName, &apInfo);
-    label(c, "TRAFFIC", kGrey, &lv_font_montserrat_12);
-    traffic = label(c, "");
+    block(c, "UPLINK", kBlue, &upName, &upInfo);
+    block(c, "MY WIFI", kTeal, &apName, &apInfo);
+    label(c, "TRAFFIC", kViolet, &lv_font_montserrat_12);
+    twoLabels(c, &down, kGreen, &up, kAmber);
     total = label(c, "", kGrey, &lv_font_montserrat_12);
     note = label(c, "", kRed, &lv_font_montserrat_12);
-    focus(button(f, "Uplink", [](lv_event_t *) { showUplink(); }, nullptr, true));
-    button(f, "WiFi", [](lv_event_t *) { showWifi(); }, nullptr, true);
-    button(f, "Devices", [](lv_event_t *) { showDevices(); }, nullptr, true);
-    button(f, "Ports", [](lv_event_t *) { showPorts(); }, nullptr, true);
-    button(f, "More", [](lv_event_t *) { showMore(); }, nullptr, true);
+    focus(filled(button(f, "Uplink", [](lv_event_t *) { showUplink(); }, nullptr, true), kBlue));
+    filled(button(f, "WiFi", [](lv_event_t *) { showWifi(); }, nullptr, true), kTeal);
+    filled(button(f, "Devices", [](lv_event_t *) { showDevices(); }, nullptr, true), kViolet);
+    filled(button(f, "Ports", [](lv_event_t *) { showPorts(); }, nullptr, true), kAmber);
+    filled(button(f, "More", [](lv_event_t *) { showMore(); }, nullptr, true), kGreen);
     poll(refresh, 500);
     refresh(nullptr);
 }
@@ -128,6 +130,6 @@ void showConflict() {
             "Change", [] {
                 router_move_ap(suggestion);
                 showHome();
-            }, showHome);
+            }, showHome, false);
 }
 }  // namespace Ui

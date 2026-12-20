@@ -39,6 +39,7 @@ void save(lv_event_t *) {
 
 namespace Ui {
 void showWifi() {
+    section(kTeal);
     settings_t s;
     settings_get(&s);
     router_status_t r;
@@ -56,10 +57,11 @@ void showWifi() {
     rl_format_ip(s.ap_ip, ip);
     fIp = field(c, "Router IP", ip, nullptr, false, 15);
     focus(button(f, "QR code", [](lv_event_t *) { showQr(); }, nullptr, true));
-    button(f, "Save", save, nullptr, true);
+    primary(button(f, "Save", save, nullptr, true));
 }
 
 void showQr() {
+    section(kTeal);
     settings_t s;
     settings_get(&s);
     lv_obj_t *c = screen("Connect a device", showWifi);

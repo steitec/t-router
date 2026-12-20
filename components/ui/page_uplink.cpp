@@ -23,7 +23,7 @@ void fill() {
             const router_scan_t &s = nets[indexOf(e)];
             if (s.supported) Ui::showUplinkEdit(s.ssid, s.open);
             else message("Not supported", "t-router can use open, WPA, WPA2 and WPA3 networks with a password.", Ui::showUplink);
-        }, i);
+        }, i, !nets[i].supported ? kGrey : nets[i].rssi >= -67 ? kGreen : nets[i].rssi >= -80 ? kAmber : kRed);
     }
 }
 
@@ -69,6 +69,7 @@ void save(lv_event_t *) {
 
 namespace Ui {
 void showUplink() {
+    section(kBlue);
     lv_obj_t *f;
     lv_obj_t *c = screen("Uplink", showHome, &f);
     hint = label(c, "Searching...", kGrey);
@@ -79,10 +80,10 @@ void showUplink() {
     lv_obj_set_style_pad_all(list, 0, 0);
     lv_obj_set_style_pad_row(list, 3, 0);
     lv_obj_set_flex_flow(list, LV_FLEX_FLOW_COLUMN);
-    focus(button(f, LV_SYMBOL_REFRESH " Search", [](lv_event_t *) {
+    focus(primary(button(f, LV_SYMBOL_REFRESH " Search", [](lv_event_t *) {
         setText(hint, "Searching...");
         router_scan();
-    }, nullptr, true));
+    }, nullptr, true)));
     button(f, "By hand", [](lv_event_t *) { showUplinkEdit(); }, nullptr, true);
     char ssid[33], psk[64];
     if (settings_tboot_wifi(ssid, psk))
@@ -118,7 +119,7 @@ void showUplinkEdit(const char *ssid, bool open) {
             lv_textarea_set_password_mode(fPsk, !isOn(static_cast<lv_obj_t *>(lv_event_get_target(e))));
         }, LV_EVENT_VALUE_CHANGED, nullptr);
     }
-    lv_obj_t *go = button(c, "Connect", save);
+    lv_obj_t *go = primary(button(c, "Connect", save));
     fError = label(c, "", kRed);
     char ip[16] = "", mask[16], gw[16] = "";
     if (s.sta_ip) rl_format_ip(s.sta_ip, ip);

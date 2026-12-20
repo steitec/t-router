@@ -1,4 +1,5 @@
 #include <driver/gpio.h>
+#include <driver/usb_serial_jtag.h>
 #include <esp_adc/adc_cali.h>
 #include <esp_adc/adc_cali_scheme.h>
 #include <esp_adc/adc_oneshot.h>
@@ -9,9 +10,11 @@
 
 #include "TBootApi.h"
 #include "pins.h"
+#include "BatteryGauge.h"
 #include "tdeck.h"
 
 namespace Power {
+constexpr float kBatDivider = 2.0f;  // as in T-Boot
 static adc_oneshot_unit_handle_t adc;
 static adc_cali_handle_t cali;
 
@@ -37,16 +40,30 @@ void begin() {
     adc_cali_create_scheme_curve_fitting(&c, &cali);
 }
 
-int batteryPercent() {
-    if (!adc || !cali) return 0;
+static battery::Gauge gauge;
+
+static void sample() {  // the gauge expects one sample every 2 s
+    static int64_t last = -2000000;
+    const int64_t now = esp_timer_get_time();
+    if (!adc || !cali || now - last < 1900000) return;
+    last = now;
     int sum = 0;
-    for (int i = 0; i < 4; ++i) {
+    for (int i = 0; i < 16; ++i) {
         int mv = 0;
         adc_oneshot_get_calibrated_result(adc, cali, ADC_CHANNEL_3, &mv);
         sum += mv;
     }
-    const int pct = (sum / 4 * 2 - 3300) * 100 / (4150 - 3300);
-    return pct < 0 ? 0 : pct > 100 ? 100 : pct;
+    gauge.addSample(static_cast<int>(sum / 16 * kBatDivider), usb_serial_jtag_is_connected());
+}
+
+int batteryPercent() {
+    sample();
+    return gauge.percent() < 0 ? 0 : gauge.percent();
+}
+
+bool charging() {
+    sample();
+    return gauge.charging();
 }
 }  // namespace Power
 

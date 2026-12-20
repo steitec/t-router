@@ -40,6 +40,7 @@ void save(lv_event_t *) {
 
 namespace Ui {
 void showMore() {
+    section(kGreen);
     settings_t s;
     settings_get(&s);
     lv_obj_t *c = screen("More", showHome);
@@ -48,16 +49,17 @@ void showMore() {
     if (s.dns) rl_format_ip(s.dns, dns);
     fDns = field(c, "DNS server", dns, "from the uplink", false, 15);
     fCountry = field(c, "Country", s.country, nullptr, false, 2);
-    button(c, "Save", save);
+    primary(button(c, "Save", save));
     fError = label(c, "", kRed, &lv_font_montserrat_12);
     button(c, "About", [](lv_event_t *) { showAbout(); });
-    button(c, "Reset settings", [](lv_event_t *) {
+    lv_obj_t *reset = button(c, "Reset settings", [](lv_event_t *) {
         confirm("Reset settings?", "Deletes all settings of t-router in this slot: networks, fixed IPs and port forwards. "
                                    "T-Boot and the other slot are not touched.", "Reset", [] {
             if (settings_reset() == ESP_OK) esp_restart();
             else message("Reset", "The settings could not be deleted.", showMore);
         }, showMore);
     });
+    lv_obj_set_style_text_color(reset, kRed, 0);
     if (esp_partition_find_first(ESP_PARTITION_TYPE_DATA, ESP_PARTITION_SUBTYPE_ANY, "tbstate"))
         button(c, LV_SYMBOL_LEFT " Back to T-Boot", [](lv_event_t *) { tbootReturnToLauncher(); });
     focus(first);

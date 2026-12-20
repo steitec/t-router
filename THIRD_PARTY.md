@@ -11,6 +11,7 @@ license, so **no code was taken from it**. The router modules come from its sist
 | `components/router_core/netif_hooks.*` | same, `main/netif_hooks.c` | MIT, (c) 2026 martin-ger | access point instead of Ethernet, counters only, filter for the own subnet |
 | `components/dhcpserver/` | same, `components/dhcpserver/`, based on ESP-IDF | Apache-2.0, (c) Espressif Systems | fixed IPs outside of the pool, outdated leases are dropped (marked `t-router:`) |
 | `components/tboot_api/include/` | [t-boot](https://github.com/steitec/t-boot), `lib/TBootApi` | MIT, (c) 2026 Ralf Steinert | none |
+| `components/battery_gauge/` | [t-boot](https://github.com/steitec/t-boot), `lib/BatteryGauge` | MIT, (c) 2026 Ralf Steinert | none |
 | input, sleep and screen building blocks | rewritten after [t-ssh](https://github.com/steitec/t-ssh) | MIT, (c) 2026 Ralf Steinert | ESP-IDF instead of Arduino |
 
 Linked into the firmware, not part of this repository:

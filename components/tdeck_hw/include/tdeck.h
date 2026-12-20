@@ -10,7 +10,8 @@ constexpr int SCREEN_H = 240;
 
 namespace Power {
 void begin();          // first of all: switches on keyboard and display supply
-int batteryPercent();  // with USB attached this shows the supply, not the battery
+int batteryPercent();
+bool charging();  // on USB or a charger; the voltage then says nothing about the battery
 }
 
 namespace Display {
