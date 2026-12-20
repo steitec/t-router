@@ -1,6 +1,9 @@
 #include "router.h"
 
 #include <esp_event.h>
+#include <esp_mac.h>
+#include <esp_random.h>
+#include <mbedtls/md.h>
 #include <esp_log.h>
 #include <esp_netif.h>
 #include <esp_task_wdt.h>
@@ -174,6 +177,28 @@ static void ap_started(void) {
     update_dns();
 }
 
+// A foreign network sees another address than all others, but always the same one, so its login stays valid.
+static void set_identity(const char *ssid, bool own_network) {
+    uint8_t mac[6], secret[32], hash[32];
+    esp_read_mac(mac, ESP_MAC_WIFI_STA);
+    if (!own_network) {
+        if (settings_load_blob("mac_secret", secret, sizeof(secret)) != ESP_OK) {
+            esp_fill_random(secret, sizeof(secret));
+            settings_save_blob("mac_secret", secret, sizeof(secret));
+        }
+        mbedtls_md_hmac(mbedtls_md_info_from_type(MBEDTLS_MD_SHA256), secret, sizeof(secret), (const uint8_t *)ssid,
+                        strlen(ssid), hash);
+        vl_private_mac(hash, mac);
+    }
+    uint8_t now[6];
+    if (esp_wifi_get_mac(WIFI_IF_STA, now) != ESP_OK || memcmp(now, mac, 6)) {
+        const esp_err_t err = esp_wifi_set_mac(WIFI_IF_STA, mac);
+        if (err != ESP_OK) ESP_LOGE(TAG, "MAC address: %s", esp_err_to_name(err));
+        else esp_netif_set_mac(sta_if, mac);
+    }
+    esp_netif_set_hostname(sta_if, own_network ? "t-router" : "");  // "" = DHCP sends no name
+}
+
 // --- uplink ---------------------------------------------------------------------------------------
 
 static void connect_uplink(void) {
@@ -196,6 +221,7 @@ static void connect_uplink(void) {
         set_uplink(UPLINK_OFF, FAIL_NONE);
         return;
     }
+    set_identity(s.sta_ssid, !own || (s.sta_psk[0] && settings_trusted(s.sta_ssid)));
     wifi_config_t c = {0};
     memcpy(c.sta.ssid, s.sta_ssid, strlen(s.sta_ssid));
     memcpy(c.sta.password, s.sta_psk, strlen(s.sta_psk));
@@ -500,7 +526,6 @@ void router_start(void) {
     ESP_ERROR_CHECK(esp_event_loop_create_default());
     sta_if = esp_netif_create_default_wifi_sta();
     ap_if = esp_netif_create_default_wifi_ap();
-    esp_netif_set_hostname(sta_if, "t-router");
     esp_log_level_set("wifi", ESP_LOG_WARN);  // its info log contains the network name
     wifi_init_config_t init = WIFI_INIT_CONFIG_DEFAULT();
     init.nvs_enable = 0;  // the NVS is shared with T-Boot; everything of ours is in settings
@@ -515,6 +540,7 @@ void router_start(void) {
     configure_ap();
     ESP_ERROR_CHECK_WITHOUT_ABORT(esp_wifi_set_country_code(s.country, true));
     ESP_ERROR_CHECK(esp_wifi_start());
+    set_identity("", false);  // for scans before the first connection
     ESP_ERROR_CHECK_WITHOUT_ABORT(esp_wifi_set_ps(WIFI_PS_NONE));
     setenv("TZ", "CET-1CEST,M3.5.0,M10.5.0/3", 1);  // as T-Boot
     tzset();

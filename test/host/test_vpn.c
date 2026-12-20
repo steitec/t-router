@@ -78,6 +78,15 @@ static void mss(void) {
     }
 }
 
+static void private_mac(void) {
+    for (int i = 0; i < 256; i++) {
+        const uint8_t h[6] = {(uint8_t)i, 1, 2, 3, 4, 5};
+        uint8_t m[6];
+        vl_private_mac(h, m);
+        CHECK((m[0] & 3) == 2 && (m[0] & 0xFC) == (i & 0xFC) && !memcmp(m + 1, h + 1, 5));
+    }
+}
+
 static void probe(void) {
     CHECK(vl_probe(-1) == PROBE_NO_ANSWER && vl_probe(0) == PROBE_NO_ANSWER);
     CHECK(vl_probe(204) == PROBE_INTERNET);
@@ -148,6 +157,7 @@ int main(void) {
     packets();
     mss();
     probe();
+    private_mac();
     if (!failed) puts("ok");
     return failed != 0;
 }

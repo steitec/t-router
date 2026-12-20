@@ -17,6 +17,7 @@ void showMore();
 void showReservations();
 void showAbout();
 void showVpn();
+void showVpnFiles();   // WireGuard files on the SD card
 void showVpnOffer();   // Cloudflare's terms
 void showVpnLogin();   // login page of the uplink
 std::string vpnText(lv_color_t &color);  // one line with the state

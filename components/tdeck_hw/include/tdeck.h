@@ -5,6 +5,9 @@
 #include <lvgl.h>
 #include <stdint.h>
 
+#include <string>
+#include <vector>
+
 constexpr int SCREEN_W = 320;
 constexpr int SCREEN_H = 240;
 
@@ -38,6 +41,12 @@ void keyboardCommand(uint8_t cmd, int arg = -1);
 void injectKeys(const char *s);
 void injectTrackball(int steps);  // < 0 = up
 void injectClick(uint32_t ms);
+}
+
+// Read only. false = no card or not readable (FAT32)
+namespace SdCard {
+bool find(const char *extension, std::vector<std::string> &files);  // in / and /wireguard
+bool read(const std::string &file, std::string &content, size_t max);  // false also if it is larger
 }
 
 namespace PowerSave {

@@ -30,6 +30,7 @@ typedef struct {
     char provider[32];
     char error[64];   // last problem, "" = none
     bool registered;  // WARP access data are stored
+    bool can_update;  // new server data may help, see vpn_update_providers()
     bool have_file;   // data from an own file are stored
 } vpn_status_t;
 
@@ -40,6 +41,7 @@ void vpn_get_status(vpn_status_t *out);
 void vpn_accept_warp(void);
 esp_err_t vpn_use_file(const vpn_profile_t *p);  // store it and switch on
 void vpn_apply(void);                            // after settings_save()
+void vpn_update_providers(void);                 // look for new server data now, if necessary without the VPN
 void vpn_delete_registration(void);              // at Cloudflare and here
 
 #ifdef __cplusplus

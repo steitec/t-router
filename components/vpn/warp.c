@@ -13,7 +13,7 @@
 #include "router_logic.h"
 #include "tunnel.h"
 
-#define API "https://api.cloudflareclient.com/v0a5641/reg"
+#define API "https://api.cloudflareclient.com/%s/reg"
 #define MAX_ANSWER 8192
 
 // Returns the HTTP status, 0 = no connection. answer: MAX_ANSWER bytes or NULL.
@@ -66,11 +66,12 @@ static bool read_answer(const cJSON *j, vpn_profile_t *p) {
     return vp_key_decode(str(peer, "public_key"), p->peer_key) && rl_parse_ip(str(addr, "v4"), &p->ip) && p->id[0] && p->token[0];
 }
 
-bool warp_register(vpn_profile_t *out, char *error, size_t size) {
+bool warp_register(const providers_t *where, vpn_profile_t *out, char *error, size_t size) {
     vpn_profile_t p = {.version = VP_VERSION, .dns = 0x01010101, .ports = {2408, 500, 1701, 4500}, .mtu = 1280,
                        .keepalive = 25, .name = "Cloudflare WARP"};
     uint8_t public_key[32];
-    char key[45], tos[32], body[400];
+    char key[45], tos[32], body[400], url[80];
+    snprintf(url, sizeof(url), API, where->api);
     tunnel_make_keys(p.private_key, public_key);
     vp_key_encode(public_key, key);
     const time_t now = time(NULL);
@@ -85,7 +86,7 @@ bool warp_register(vpn_profile_t *out, char *error, size_t size) {
         strlcpy(error, "Not enough memory", size);
         return false;
     }
-    const int status = request(HTTP_METHOD_POST, API, NULL, body, answer);
+    const int status = request(HTTP_METHOD_POST, url, NULL, body, answer);
     bool ok = false;
     if (!status) strlcpy(error, "No connection to Cloudflare", size);
     else if (status != 200 && status != 201) snprintf(error, size, "Cloudflare refused the registration (%d)", status);
@@ -102,9 +103,9 @@ bool warp_register(vpn_profile_t *out, char *error, size_t size) {
     return ok;
 }
 
-bool warp_delete(const vpn_profile_t *p) {
-    char url[128];
-    snprintf(url, sizeof(url), API "/%s", p->id);
+bool warp_delete(const providers_t *where, const vpn_profile_t *p) {
+    char url[144];
+    snprintf(url, sizeof(url), API "/%s", where->api, p->id);
     const int status = request(HTTP_METHOD_DELETE, url, p->token, NULL, NULL);
     return status == 200 || status == 204 || status == 404 || status == 401;
 }

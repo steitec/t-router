@@ -27,6 +27,9 @@ bool vl_packet_ok(bool tunnel_only, bool via_tunnel, uint32_t dst, uint32_t ap_i
 // Limits the segment size in a TCP SYN so that packets fit into the tunnel. ip: IPv4 packet.
 void vl_clamp_mss(uint8_t *ip, size_t len, uint16_t mss);
 
+// MAC address for a foreign network from a hash of the device's secret and the network's name
+void vl_private_mac(const uint8_t hash[6], uint8_t mac[6]);
+
 // Answer to the test request: is there a login page in between?
 typedef enum { PROBE_NO_ANSWER, PROBE_INTERNET, PROBE_LOGIN } vl_probe_t;
 vl_probe_t vl_probe(int http_status);  // <= 0: no answer

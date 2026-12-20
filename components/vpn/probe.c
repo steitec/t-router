@@ -10,12 +10,13 @@
 #include <string.h>
 #include <sys/time.h>
 
-vl_probe_t probe_uplink(const char *host) {
+vl_probe_t probe_uplink(const char *host, uint16_t port) {
     const struct addrinfo hints = {.ai_family = AF_INET, .ai_socktype = SOCK_STREAM};
     struct addrinfo *a = NULL;
     if (getaddrinfo(host, "80", &hints, &a) || !a) return PROBE_NO_ANSWER;
     struct sockaddr_in to;
     memcpy(&to, a->ai_addr, sizeof(to));
+    to.sin_port = htons(port);
     freeaddrinfo(a);
     const int s = socket(AF_INET, SOCK_STREAM, 0);
     if (s < 0) return PROBE_NO_ANSWER;

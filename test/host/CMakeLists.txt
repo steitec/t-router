@@ -22,3 +22,17 @@ target_include_directories(test_vpn PRIVATE ../../components/router_logic/includ
 target_compile_options(test_vpn PRIVATE -Wall -Wextra -Werror -fsanitize=address,undefined -g)
 target_link_options(test_vpn PRIVATE -fsanitize=address,undefined)
 add_test(NAME vpn COMMAND test_vpn)
+
+# cJSON comes with ESP-IDF
+if(DEFINED ENV{IDF_PATH})
+    set(IDF $ENV{IDF_PATH})
+else()
+    set(IDF $ENV{HOME}/esp/esp-idf-v5.5.4)
+endif()
+add_executable(test_providers test_providers.c ../../components/vpn/providers_parse.c
+               ../../components/router_logic/router_logic.c ${IDF}/components/json/cJSON/cJSON.c)
+target_include_directories(test_providers PRIVATE ../../components/vpn ../../components/router_logic/include
+                           ${IDF}/components/json/cJSON)
+target_compile_options(test_providers PRIVATE -Wall -Wextra -fsanitize=address,undefined -g)
+target_link_options(test_providers PRIVATE -fsanitize=address,undefined)
+add_test(NAME providers COMMAND test_providers ${CMAKE_CURRENT_SOURCE_DIR}/../../providers.json)

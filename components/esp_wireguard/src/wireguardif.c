@@ -179,6 +179,7 @@ static err_t wireguardif_output_to_peer(struct netif *netif, struct pbuf *q, con
 					if ((unpadded_len > 0) && (peer->data_unanswered_millis == 0)) {
 						peer->data_unanswered_millis = (now != 0) ? now : 1;
 					}
+					if ((unpadded_len > 0) && (peer->silent_since == 0)) peer->silent_since = (now != 0) ? now : 1; /* t-router */
 				}
 
 				pbuf_free(pbuf);
@@ -238,6 +239,7 @@ static void wireguardif_process_response_message(struct wireguard_device *device
 		// Update the peer location
 		update_peer_addr(peer, addr, port);
 		peer->data_unanswered_millis = 0;
+		peer->silent_since = 0; /* t-router */
 
 		wireguard_start_session(peer, true);
 		wireguardif_send_keepalive(device, peer);
@@ -327,6 +329,7 @@ static void wireguardif_process_data_message(struct wireguard_device *device, st
 					keypair->last_rx = now;
 					peer->last_rx = now;
 					peer->data_unanswered_millis = 0;
+					peer->silent_since = 0; /* t-router */
 
 					// Check to see if we should rekey
 					if (keypair->initiator && wireguard_expired(keypair->keypair_millis, REJECT_AFTER_TIME - peer->keepalive_interval - REKEY_TIMEOUT)) {
@@ -788,8 +791,8 @@ err_t wireguardif_disconnect(struct netif *netif, u8_t peer_index) {
 /* t-router: data was sent, but nothing came back for so long that the tunnel must be broken */
 bool wireguardif_peer_stalled(struct netif *netif, u8_t peer_index) {
 	struct wireguard_peer *peer;
-	return wireguardif_lookup_peer(netif, peer_index, &peer) == ERR_OK && peer->data_unanswered_millis != 0 &&
-		   wireguard_expired(peer->data_unanswered_millis, KEEPALIVE_TIMEOUT + 2 * REKEY_TIMEOUT);
+	return wireguardif_lookup_peer(netif, peer_index, &peer) == ERR_OK && peer->silent_since != 0 &&
+		   wireguard_expired(peer->silent_since, KEEPALIVE_TIMEOUT + 2 * REKEY_TIMEOUT);
 }
 
 err_t wireguardif_peer_is_up(struct netif *netif, u8_t peer_index, ip_addr_t *current_ip, u16_t *current_port) {

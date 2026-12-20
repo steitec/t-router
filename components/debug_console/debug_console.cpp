@@ -4,7 +4,10 @@
 #include <driver/usb_serial_jtag_vfs.h>
 #include <esp_heap_caps.h>
 #include <esp_log.h>
+#include <esp_mac.h>
 #include <esp_timer.h>
+#include <esp_wifi.h>
+#include <string.h>
 #include <lvgl.h>
 #include <lwip/def.h>
 #include <stdio.h>
@@ -72,10 +75,21 @@ void state() {
                                       "login_open", "unreachable"};
     printf("vpn=%s blocked=%d tunnel=%d trusted=%d login_ms=%u error=%s\n", vpn[v.state], r.blocked, r.tunnel, r.trusted,
            (unsigned)r.login_ms, v.error);
+    uint8_t mac[6] = {}, real[6] = {};
+    esp_wifi_get_mac(WIFI_IF_STA, mac);
+    esp_read_mac(real, ESP_MAC_WIFI_STA);
+    printf("private_mac=%d\n", memcmp(mac, real, 6) != 0);
     int res = 0, maps = 0;
     for (auto &e : dhcp_reservations) res += e.valid;
     for (auto &e : portmap_tab) maps += e.valid;
     printf("fixed_ips=%d forwards=%d\n", res, maps);
+}
+
+void tasks() {  // smallest free stack of every task
+    static TaskStatus_t list[40];
+    const UBaseType_t n = uxTaskGetSystemState(list, 40, nullptr);
+    for (UBaseType_t i = 0; i < n; ++i) printf("%s=%u ", list[i].pcTaskName, (unsigned)list[i].usStackHighWaterMark);
+    puts("");
 }
 
 void run(const std::string &cmd) {
@@ -86,6 +100,7 @@ void run(const std::string &cmd) {
         return;
     }
     if (name == "status") state();
+    else if (name == "tasks") tasks();
     else if (name == "key") {
         std::string k;
         for (size_t i = 0; i < arg.size(); ++i) {
@@ -133,6 +148,7 @@ void run(const std::string &cmd) {
         else if (arg == "fixed") Ui::showReservations();
         else if (arg == "about") Ui::showAbout();
         else if (arg == "vpn") Ui::showVpn();
+        else if (arg == "files") Ui::showVpnFiles();
         else if (arg == "offer") Ui::showVpnOffer();
         else if (arg == "login") Ui::showVpnLogin();
         else {
@@ -152,6 +168,9 @@ void begin() {
     usb_serial_jtag_driver_config_t c = USB_SERIAL_JTAG_DRIVER_CONFIG_DEFAULT();
     c.tx_buffer_size = 4096;
     if (usb_serial_jtag_driver_install(&c) == ESP_OK) usb_serial_jtag_vfs_use_driver();
+#ifdef TROUTER_VIRTUAL_CLIENT
+    virtual_client_boot();
+#endif
 }
 
 void poll() {

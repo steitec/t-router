@@ -11,6 +11,7 @@
 #include <time.h>
 
 #include "probe.h"
+#include "providers.h"
 #include "router.h"
 #include "router_logic.h"
 #include "settings.h"
@@ -24,10 +25,12 @@ static const char *TAG = "vpn";
 #define PROBE_EVERY_MS 10000
 #define PROBE_LOGIN_MS 4000  // while the user is logging in
 #define REGISTER_EVERY_MS 30000
+#define LIST_AFTER_MS (5 * 60000)      // provider list: first look, only through the VPN
+#define LIST_EVERY_MS (24 * 3600000LL)
 
 static SemaphoreHandle_t mutex;
 static vpn_status_t status;
-static volatile bool reload = true, want_delete, accepted;
+static volatile bool reload = true, want_delete, want_update, accepted;
 
 // --- vpn task only ---
 static vpn_profile_t profile;
@@ -36,6 +39,8 @@ static unsigned uplink_seen;
 static int port_index, ports_tried;
 static int64_t connect_at, probe_at, register_at;
 static uint32_t server;
+static providers_t providers;
+static int64_t list_at = LIST_AFTER_MS;
 static vl_probe_t last_probe;
 
 static int64_t now_ms(void) { return esp_timer_get_time() / 1000; }
@@ -70,6 +75,11 @@ static void load_profile(const settings_t *s) {
     const bool warp = load(VPN_KIND_WARP, &p), file = load(VPN_KIND_FILE, &p);
     have_profile = load(s->vpn_kind, &profile);
     memset(&p, 0, sizeof(p));
+    if (have_profile && s->vpn_kind == VPN_KIND_WARP) {
+        memcpy(profile.ports, providers.ports, sizeof(profile.ports));
+        if (providers.server[0]) strlcpy(profile.host, providers.server, sizeof(profile.host));
+    }
+    port_index = 0;
     server = 0;
     connect_at = 0;
     xSemaphoreTake(mutex, portMAX_DELAY);
@@ -115,7 +125,7 @@ static void delete_registration(void) {
     const bool have = load(VPN_KIND_WARP, &p);
     settings_t s;
     settings_get(&s);
-    if (have && !warp_delete(&p)) set_error("Deleted here, but Cloudflare did not answer");
+    if (have && !warp_delete(&providers, &p)) set_error("Deleted here, but Cloudflare did not answer");
     else set_error("");
     memset(&p, 0, sizeof(p));
     settings_erase_blob(blob(VPN_KIND_WARP));
@@ -139,15 +149,19 @@ static bool ready(const settings_t *s, const router_status_t *r) {
         set_state(VPN_SETUP);
         return false;
     }
+    if (providers.off[0]) {
+        set_error(providers.off);
+        set_state(VPN_SETUP);
+        return false;
+    }
     if (register_at && now - register_at < REGISTER_EVERY_MS) return false;
     if (last_probe == PROBE_LOGIN) return false;
     set_state(VPN_REGISTERING);
     char error[64] = "";
     vpn_profile_t p;
-    if (warp_register(&p, error, sizeof(error))) {
+    if (warp_register(&providers, &p, error, sizeof(error))) {
         if (settings_save_blob(blob(VPN_KIND_WARP), &p, sizeof(p)) != ESP_OK) strlcpy(error, "The access data could not be stored", sizeof(error));
-        profile = p;
-        have_profile = true;
+        reload = true;  // applies the provider list, too
         memset(&p, 0, sizeof(p));
         xSemaphoreTake(mutex, portMAX_DELAY);
         status.registered = true;
@@ -158,14 +172,14 @@ static bool ready(const settings_t *s, const router_status_t *r) {
         register_at = now_ms();
     }
     set_error(error);
-    return have_profile;
+    return false;
 }
 
 static void check_login(const settings_t *s, bool open) {
     const int64_t now = now_ms();
     if (now < probe_at) return;
     // Both answer with an empty 204. Cloudflare only after its terms were accepted.
-    last_probe = probe_uplink(s->vpn_kind == VPN_KIND_WARP ? "cp.cloudflare.com" : "connectivitycheck.gstatic.com");
+    last_probe = probe_uplink(s->vpn_kind == VPN_KIND_WARP ? "cp.cloudflare.com" : "connectivitycheck.gstatic.com", 80);
     ESP_LOGI(TAG, "login check: %d", last_probe);
     probe_at = now_ms() + (open ? PROBE_LOGIN_MS : PROBE_EVERY_MS);
     if (open && last_probe == PROBE_INTERNET) router_login(false);
@@ -184,6 +198,11 @@ static void step(void) {
         load_profile(&s);
     }
     router_get_status(&r);
+    if (want_update || (status.state == VPN_ON && now_ms() >= list_at)) {
+        want_update = false;
+        list_at = now_ms() + LIST_EVERY_MS;
+        if (providers_update(&providers)) reload = true;
+    }
     const bool up = r.uplink == UPLINK_UP;
     if (r.uplink_count != uplink_seen || !up) {  // another network: start again, the old session says nothing
         withdraw();
@@ -224,6 +243,7 @@ static void step(void) {
         if (now_ms() - connect_at > PORT_MS) connect_next(false);
         set_state(last_probe == PROBE_LOGIN                                        ? VPN_LOGIN
                   : ports_tried >= (profile.ports[1] ? VP_PORTS : 2) ? VPN_UNREACHABLE : VPN_CONNECTING);
+        if (status.state == VPN_UNREACHABLE && s.vpn_kind == VPN_KIND_WARP && providers.off[0]) set_error(providers.off);
     } else if (last_probe == PROBE_LOGIN) set_state(VPN_LOGIN);
     check_login(&s, false);
 }
@@ -237,6 +257,8 @@ static void task(void *arg) {
 
 void vpn_start(void) {
     mutex = xSemaphoreCreateMutex();
+    providers_load(&providers);
+    status.can_update = providers_possible();
     settings_t s;
     settings_get(&s);
     accepted = s.vpn_on && s.vpn_kind == VPN_KIND_WARP;  // can only be switched on by accepting
@@ -277,4 +299,5 @@ esp_err_t vpn_use_file(const vpn_profile_t *p) {
     return ESP_OK;
 }
 
+void vpn_update_providers(void) { want_update = true; }
 void vpn_delete_registration(void) { want_delete = true; }

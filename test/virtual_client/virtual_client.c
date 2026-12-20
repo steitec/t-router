@@ -1,6 +1,8 @@
 #include "virtual_client.h"
 
+#include <esp_attr.h>
 #include <esp_netif.h>
+#include <esp_system.h>
 #include <esp_netif_net_stack.h>
 #include <esp_timer.h>
 #include <freertos/FreeRTOS.h>
@@ -197,6 +199,27 @@ static err_t uplink_output(struct netif *n, struct pbuf *p) {
     return sta_output(n, p);
 }
 
+static char portal[16];
+static uint16_t portal_port;
+int __real_probe_uplink(const char *host, uint16_t port);
+int __wrap_probe_uplink(const char *host, uint16_t port) {  // a PC plays the login page
+    return portal[0] ? __real_probe_uplink(portal, portal_port) : __real_probe_uplink(host, port);
+}
+
+// Wrapped by the linker: the netif's own input function belongs to netif_hooks.c
+int __real_trouter_ip4_input(struct pbuf *p, struct netif *inp);
+int __wrap_trouter_ip4_input(struct pbuf *p, struct netif *inp) {
+    uint8_t c[24];
+    if (cut && pbuf_copy_partial(p, c, sizeof(c), 0) == sizeof(c) && c[9] == 17) {
+        const int from = get16(c + 20);
+        if (from == 2408 || from == 500 || from == 1701 || from == 4500 || from == 51820) {
+            pbuf_free(p);
+            return 1;
+        }
+    }
+    return __real_trouter_ip4_input(p, inp);
+}
+
 static esp_err_t install_uplink(void *ctx) {
     struct netif *sta = esp_netif_get_netif_impl(esp_netif_get_handle_from_ifkey("WIFI_STA_DEF"));
     if (sta->linkoutput != uplink_output) {
@@ -255,6 +278,9 @@ static const uint8_t *option(uint8_t code) {
         if (*o == code) return o + 2;
     return NULL;
 }
+
+static RTC_NOINIT_ATTR uint32_t boot_magic;
+static RTC_NOINIT_ATTR char boot_ip[16];
 
 void virtual_client_command(const char *args) {
     static uint8_t f[1600];
@@ -345,12 +371,40 @@ void virtual_client_command(const char *args) {
             if (!was) xTaskCreatePinnedToCore(flow, "flow", 4096, NULL, 5, NULL, 1);
         }
         puts("vc flow: ok");
+    } else if (!strcmp(cmd, "bootflow")) {  // restart and send from the first moment on
+        boot_magic = 0x54524654;
+        strlcpy(boot_ip, a, sizeof(boot_ip));
+        esp_restart();
     } else if (!strcmp(cmd, "leaks"))
         printf("vc leaks: sent=%u plain=%u dns=%u encrypted=%u dropped=%u\n", (unsigned)sent, (unsigned)leaks,
                (unsigned)dns_leaks, (unsigned)encrypted, (unsigned)hooks_dropped());
-    else if (!strcmp(cmd, "cut")) {  // the uplink swallows WireGuard
+    else if (!strcmp(cmd, "portal")) {  // portal IP PORT | portal
+        portal_port = (uint16_t)atoi(b);
+        strlcpy(portal, a, sizeof(portal));
+        puts("vc portal: ok");
+    } else if (!strcmp(cmd, "cut")) {  // the uplink swallows WireGuard
         esp_netif_tcpip_exec(install_uplink, NULL);
         cut = a[0] == '1';
         printf("vc cut: %d\n", cut);
     } else puts("vc: unknown command");
+}
+
+static void boot_task(void *arg) {
+    char c[40];
+    vTaskDelay(pdMS_TO_TICKS(300));
+    for (int i = 0; i < 100 && !my_ip; i++) {
+        virtual_client_command("dhcp");
+        vTaskDelay(pdMS_TO_TICKS(50));
+    }
+    snprintf(c, sizeof(c), "flow %s", boot_ip);
+    virtual_client_command(c);
+    printf("vc boot: %u bytes of stack left\n", (unsigned)uxTaskGetStackHighWaterMark(NULL));
+    vTaskDelete(NULL);
+}
+
+void virtual_client_boot(void) {
+    if (boot_magic != 0x54524654) return;
+    boot_magic = 0;
+    boot_ip[15] = 0;
+    xTaskCreatePinnedToCore(boot_task, "vcboot", 4096, NULL, 5, NULL, 1);
 }

@@ -56,6 +56,11 @@ void vl_clamp_mss(uint8_t *ip, size_t len, uint16_t mss) {
     }
 }
 
+void vl_private_mac(const uint8_t hash[6], uint8_t mac[6]) {
+    memcpy(mac, hash, 6);
+    mac[0] = (uint8_t)((mac[0] & 0xFC) | 2);  // one device, locally administered
+}
+
 vl_probe_t vl_probe(int http_status) {
     return http_status <= 0 ? PROBE_NO_ANSWER : http_status == 204 ? PROBE_INTERNET : PROBE_LOGIN;
 }

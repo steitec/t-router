@@ -201,6 +201,8 @@ struct wireguard_peer {
 	// 0 if none is waiting. Nothing received within KEEPALIVE_TIMEOUT + REKEY_TIMEOUT starts a new handshake
 	// (6.2): the other side may have lost the session, e.g. by a reboot.
 	uint32_t data_unanswered_millis;
+	// t-router: the same, but not reset by our own handshake attempts
+	uint32_t silent_since;
 
 	// Inner (plaintext) IP bytes received from / sent to this peer since it was added
 	uint64_t rx_bytes;

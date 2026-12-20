@@ -7,6 +7,7 @@ extern "C" {
 // mac N | dhcp | dns NAME | ping IP | blast IP PORT SECONDS | fix IP | unfix | forward udp|tcp OUTER INNER |
 // unforward udp|tcp OUTER. Answers UDP on every port with an echo and accepts TCP connections.
 void virtual_client_command(const char *args);
+void virtual_client_boot(void);  // at the start, see "vc bootflow"
 void demo_on(void);  // example data on the screens, until the restart; for public screenshots
 #ifdef __cplusplus
 }

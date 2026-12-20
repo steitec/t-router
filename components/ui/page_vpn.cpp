@@ -2,14 +2,17 @@
 
 #include "router.h"
 #include "settings.h"
+#include "tdeck.h"
 #include "ui_kit.h"
 #include "vpn.h"
 
 using namespace Kit;
 
 namespace {
-lv_obj_t *state, *detail, *error, *login, *fOn, *fLock, *fTrust;
+lv_obj_t *state, *detail, *error, *login, *update, *fOn, *fLock, *fTrust;
 uint32_t shownAt;
+std::vector<std::string> files;
+std::string chosen;
 
 constexpr char kTerms[] = "https://www.cloudflare.com/application/terms/";
 
@@ -58,6 +61,8 @@ void refresh(lv_timer_t *) {
         if (show) lv_obj_remove_flag(login, LV_OBJ_FLAG_HIDDEN);
         else lv_obj_add_flag(login, LV_OBJ_FLAG_HIDDEN);
     }
+    if (v.can_update && (v.state == VPN_UNREACHABLE || v.state == VPN_SETUP)) lv_obj_remove_flag(update, LV_OBJ_FLAG_HIDDEN);
+    else lv_obj_add_flag(update, LV_OBJ_FLAG_HIDDEN);
 }
 
 void setOn(lv_event_t *) {
@@ -100,6 +105,18 @@ void setTrust(lv_event_t *) {
     router_get_status(&r);
     settings_set_trusted(r.ssid, isOn(fTrust));
     router_apply_vpn();
+}
+
+void importFile() {
+    std::string content;
+    vpn_profile_t p;
+    const char *err = SdCard::read(chosen, content, 8192) ? vp_parse_conf(content.c_str(), &p) : "The file cannot be read";
+    if (!err && vpn_use_file(&p) != ESP_OK) err = "The access data could not be stored";
+    content.assign(content.size(), 0);
+    memset(&p, 0, sizeof(p));
+    if (err) message("WireGuard file", err, Ui::showVpnFiles);
+    else message("WireGuard file", "The VPN is switched on with this file. t-router does not need the file any more. Delete "
+                                   "it from the card if others can get at it.", Ui::showVpn);
 }
 
 void loginOpen() {
@@ -174,6 +191,14 @@ void showVpn() {
     error = label(c, "", kRed, &lv_font_montserrat_12);
     login = filled(button(c, "WiFi login", [](lv_event_t *) { showVpnLogin(); }), kAmber);
     lv_obj_add_flag(login, LV_OBJ_FLAG_HIDDEN);
+    update = button(c, "Look for new server data", [](lv_event_t *) {
+        confirm("New server data?", "t-router asks GitHub for a newer list of VPN servers. This WiFi can see that request. "
+                                    "Your devices stay blocked.", "Ask GitHub", [] {
+            vpn_update_providers();
+            showVpn();
+        }, showVpn, false);
+    });
+    lv_obj_add_flag(update, LV_OBJ_FLAG_HIDDEN);
     fOn = toggle(c, (std::string("VPN: ") + v.provider).c_str(), s.vpn_on);
     lv_obj_add_event_cb(fOn, setOn, LV_EVENT_VALUE_CHANGED, nullptr);
     fLock = toggle(c, "Block internet without VPN", s.vpn_lock);
@@ -185,6 +210,18 @@ void showVpn() {
             lv_obj_add_event_cb(fTrust, setTrust, LV_EVENT_VALUE_CHANGED, nullptr);
         }
     }
+    if (s.vpn_kind == VPN_KIND_FILE)
+        button(c, "Use the free VPN by Cloudflare", [](lv_event_t *) {
+            vpn_status_t now;
+            vpn_get_status(&now);
+            if (!now.registered) {
+                showVpnOffer();
+                return;
+            }
+            vpn_accept_warp();  // accepted when it was registered
+            showVpn();
+        });
+    button(c, "Own WireGuard file", [](lv_event_t *) { showVpnFiles(); });
     if (v.registered)
         button(c, "Delete registration", [](lv_event_t *) {
             confirm("Delete registration?", "Removes t-router's registration at Cloudflare and its keys here. The free VPN "
@@ -200,6 +237,27 @@ void showVpn() {
     refresh(nullptr);
 }
 
+void showVpnFiles() {
+    section(kPink);
+    files.clear();
+    const bool card = SdCard::find(".conf", files);
+    lv_obj_t *c = screen("Own WireGuard file", showVpn);
+    if (files.empty()) {
+        label(c, card ? "No .conf file on the SD card. Put it into the main folder or into /wireguard."
+                      : "No SD card found. It must be formatted with FAT32.");
+        label(c, "You get such a file from a VPN provider, a FRITZ!Box or your own server.", kGrey, &lv_font_montserrat_12);
+        focus(primary(button(c, "Try again", [](lv_event_t *) { showVpnFiles(); })));
+        return;
+    }
+    for (size_t i = 0; i < files.size(); ++i) {
+        lv_obj_t *r = listRow(c, files[i].substr(1), "", [](lv_event_t *e) {
+            chosen = files[indexOf(e)];
+            importFile();
+        }, static_cast<int>(i));
+        if (!i) focus(r);
+    }
+}
+
 void showVpnOffer() {
     section(kPink);
     lv_obj_t *f;
@@ -209,13 +267,14 @@ void showVpnOffer() {
     label(col, "It hides what you do from the WiFi you use. Cloudflare sees your address and which servers you use.", kGrey,
           &lv_font_montserrat_12);
     label(col, "Terms and privacy: scan, or cloudflare.com/application/terms", kGrey, &lv_font_montserrat_12);
-    button(f, "Not now", [](lv_event_t *) {
+    lv_obj_t *no = button(f, "Not now", [](lv_event_t *) {
         settings_t s;
         settings_get(&s);
         s.vpn_asked = true;
         settings_save(&s);
         showHome();
-    }, nullptr, true);
+    });
+    lv_obj_set_width(no, 90);
     focus(primary(button(f, "Accept and switch on", [](lv_event_t *) {
         vpn_accept_warp();
         showVpn();
