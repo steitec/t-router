@@ -60,7 +60,7 @@ With a phone: own WiFi by QR code and internet access. DHCP, fixed IPs, DNS, NAT
 simulated device inside the firmware (`scripts/build.sh --test`); 30 to 40 Mbit/s UDP from there to a PC in the uplink
 network.
 
-Not tested yet: speed with real devices, WPA3, hidden networks, slot 2, long runs, operation without T-Boot.
+Not tested yet: speed with real devices, WPA3, hidden networks, slot 2, battery operation, runs over many hours, operation without T-Boot.
 
 ## Build
 
