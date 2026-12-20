@@ -1,9 +1,11 @@
 # t-router – WiFi router for the LilyGO T-Deck
 
+[![Release](https://img.shields.io/github/v/release/steitec/t-router?sort=semver)](https://github.com/steitec/t-router/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/steitec/t-router/total)](https://github.com/steitec/t-router/releases)
 [![License](https://img.shields.io/github/license/steitec/t-router)](LICENSE)
 [![Hardware](https://img.shields.io/badge/hardware-LilyGO%20T--Deck%20%2F%20Plus-blue)](https://lilygo.cc/products/t-deck)
 [![ESP32-S3](https://img.shields.io/badge/chip-ESP32--S3-orange)](https://www.espressif.com/en/products/socs/esp32-s3)
-[![T-Boot](https://img.shields.io/badge/runs%20under-T--Boot-teal)](https://github.com/steitec/t-boot)
+[![T-Boot catalog](https://img.shields.io/badge/T--Boot-in%20catalog-teal)](https://github.com/steitec/t-boot-catalog)
 [![Wiki](https://img.shields.io/badge/docs-wiki-informational)](https://github.com/steitec/t-router/wiki)
 
 **t-router** turns the **LilyGO T-Deck** and **T-Deck Plus** into a small WiFi router: it connects to an existing WiFi
@@ -39,12 +41,13 @@ a WiFi.
 
 ## Install
 
-1. Build (see below), then write the image into a slot over USB. This overwrites the firmware in that slot:
-   ```bash
-   scripts/flash_slot.sh 1      # or 2
-   ```
-   Or copy `build/t-router.bin` to the SD card and install it in T-Boot: **SD** → file → slot.
+1. In T-Boot open the **online catalog** → Tools → *t-router (WiFi Router)* and choose a slot. This overwrites the
+   firmware in that slot.
 2. Start t-router from the T-Boot dashboard.
+
+Without the catalog: copy `t-router-vX.Y.Z-app.bin` from a [release](https://github.com/steitec/t-router/releases) to the
+SD card and install it in T-Boot: **SD** → file → slot. Or build it (see below) and write it into a slot over USB with
+`scripts/flash_slot.sh 1` (or 2).
 
 ## Use
 
