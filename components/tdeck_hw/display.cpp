@@ -78,7 +78,7 @@ void begin() {
     ESP_ERROR_CHECK(esp_lcd_new_panel_io_spi(SPI2_HOST, &ioCfg, &io));
     esp_lcd_panel_dev_config_t dev = {};
     dev.reset_gpio_num = GPIO_NUM_NC;
-    dev.rgb_ele_order = LCD_RGB_ELEMENT_ORDER_RGB;
+    dev.rgb_ele_order = LCD_RGB_ELEMENT_ORDER_BGR;  // seen on the device: with RGB, red and blue are swapped
     dev.bits_per_pixel = 16;
     ESP_ERROR_CHECK(esp_lcd_new_panel_st7789(io, &dev, &panel));
     ESP_ERROR_CHECK(esp_lcd_panel_reset(panel));
