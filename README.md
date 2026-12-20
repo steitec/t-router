@@ -1,0 +1,94 @@
+# t-router – WiFi router for the LilyGO T-Deck
+
+**t-router** turns the **LilyGO T-Deck** and **T-Deck Plus** into a small WiFi router: it connects to an existing WiFi
+(the *uplink*) and opens its own, with NAT in between. Everything is set up **on the T-Deck itself**, with display,
+keyboard, trackball and touch. No PC and no browser needed. It runs as a slot of
+**[T-Boot](https://github.com/steitec/t-boot)**, the dual-boot launcher for the T-Deck.
+
+Use it to share one hotel or guest login with several devices, to put test devices into their own network, or to extend
+a WiFi.
+
+## Features
+
+- **Uplink:** scan and choose, hidden networks by hand, WPA/WPA2/WPA3 or open, DHCP or fixed IP. Without any setup
+  it uses the WiFi saved in T-Boot.
+- **Own WiFi:** up to 8 devices, random password on the first start, **QR code** to connect a phone, WPA2 or WPA2/WPA3.
+- **Devices:** who is connected, with name, address, signal and traffic.
+- **Fixed IPs** (10) and **port forwards** (32, TCP and UDP).
+- Reconnects by itself and says why the uplink is gone (password, not found, no address).
+- Notices when both networks use the same addresses and offers to move its own.
+- The display sleeps after T-Boot's sleep time, the router keeps running. A trackball click wakes it.
+
+## Install
+
+1. Build (see below), then write the image into a slot over USB. This overwrites the firmware in that slot:
+   ```bash
+   scripts/flash_slot.sh 1      # or 2
+   ```
+   Or copy `build/t-router.bin` to the SD card and install it in T-Boot: **SD** → file → slot.
+2. Start t-router from the T-Boot dashboard.
+
+## Use
+
+| Screen | What for |
+|---|---|
+| Start | state of uplink and own WiFi, traffic |
+| **Uplink** | choose the network, *By hand* for hidden networks, *T-Boot WiFi* to use T-Boot's again |
+| **WiFi** | name, password, router IP, WPA3, hidden name, on/off, QR code |
+| **Devices** | choose a device to give it a fixed IP or forward a port to it |
+| **Ports** | all port forwards; choose one to remove it |
+| **More** | fixed IPs, DNS server, country, about, reset settings, back to T-Boot |
+
+Roll the trackball to move, click to choose; Enter in a text field goes to the next one.
+
+## Good to know
+
+- The T-Deck has one 2.4 GHz radio for both networks. They share the channel and the speed; 5 GHz networks are not
+  visible.
+- A port forward needs a fixed IP. If the device has none, t-router creates it along with the forward.
+- Passwords are stored **unencrypted** in the flash of the T-Deck, as in T-Boot.
+- The own WiFi always has a password. Open networks are not offered.
+- Networks with user name and password (WPA2-Enterprise) and IPv6 are not supported.
+- Settings belong to the slot. T-Boot's "clear data" or *Reset settings* deletes them.
+
+## Tested
+
+On a T-Deck Plus under T-Boot 0.3.0, slot 1: start, uplink with T-Boot's WiFi, scan, wrong password, unknown network,
+moving the own network, reset, back to T-Boot. DHCP, fixed IPs, DNS, NAT and port forwards were tested with a simulated
+device inside the firmware (`scripts/build.sh --test`); 40 Mbit/s UDP from there to a PC in the uplink network.
+
+Not tested yet: real devices over the air, WPA3, hidden networks, slot 2, long runs, operation without T-Boot.
+
+## Build
+
+[ESP-IDF](https://docs.espressif.com/projects/esp-idf/en/v5.5.4/esp32s3/get-started/) 5.5.4 in
+`~/esp/esp-idf-v5.5.4` or `IDF_PATH`:
+
+```bash
+scripts/build.sh             # build/t-router.bin
+scripts/check_rules.sh       # rules that protect T-Boot and the other slot
+cmake -S test/host -B build-host && cmake --build build-host && ctest --test-dir build-host   # host tests
+```
+
+`idf.py flash` installs **standalone** with its own partition table. This replaces T-Boot and its slots.
+
+Screenshots and remote control over USB: `scripts/trouter_serial.py shot out.png`, `scripts/trouter_serial.py cmd status`.
+
+```
+main/                      start
+components/router_core/    uplink, own WiFi, NAT, DNS forwarding
+components/router_logic/   logic without hardware (host tests)
+components/router_tables/  fixed IPs, port forwards
+components/dhcpserver/     DHCP server with fixed IPs
+components/settings/       everything stored in NVS
+components/tdeck_hw/       display, keyboard, trackball, touch, sleep
+components/ui/             screens
+test/                      host tests, simulated WiFi device
+```
+
+## License and credits
+
+MIT, see [LICENSE](LICENSE). Inspired by [esp32_nat_router](https://github.com/martin-ger/esp32_nat_router); the DHCP,
+port forwarding and counter code comes from its MIT licensed sister project
+[esp32_ethernet_router](https://github.com/martin-ger/esp32_ethernet_router) by martin-ger. Details:
+[THIRD_PARTY.md](THIRD_PARTY.md).

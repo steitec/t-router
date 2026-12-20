@@ -121,7 +121,8 @@ oder keine IP.
 das, sobald die IP da ist, und bietet einen freien Bereich an (192.168.4.x, dann 192.168.44.x, dann 10.44.0.x).
 Reservierungen und Weiterleitungen ziehen mit um, die letzte Stelle bleibt.
 
-**DNS:** Geräte bekommen den DNS-Server des Uplinks oder einen von Hand gesetzten.
+**DNS:** Geräte bekommen den Router selbst als DNS-Server. Er reicht UDP-Anfragen an den DNS-Server des Uplinks oder einen
+von Hand gesetzten weiter. So stimmt die Adresse auch nach einem Wechsel des Uplinks, ohne dass Geräte neu verbinden.
 
 **Portweiterleitung:** braucht ein Ziel mit fester IP. Hat das gewählte Gerät keine, legt t-router die Reservierung mit
 an und sagt das. Bekommt der Uplink eine neue IP, werden alle Einträge neu gesetzt.
@@ -151,7 +152,7 @@ components/
   router_core/        WLAN (STA + AP), Verbindungsautomat, Subnetzprüfung, NAT; API für die Oberfläche
   router_logic/       hardwarefreie Logik: Prüfung von IP/Port/SSID, Subnetzwahl, Wartezeiten, Zähler, QR-Text
   settings/           Einstellungen im NVS, einzige Stelle mit nvs_*
-  portmap/ dhcp_manager/ dhcpserver/ netif_hooks/   übernommene Module
+  router_tables/ dhcpserver/   übernommene Module (portmap, dhcp_manager); netif_hooks liegt in router_core
   tdeck_hw/           ST7789 (esp_lcd), GT911, Tastatur, Trackball, Akku, Ruhezustand
   tboot_api/          Anbindung an T-Boot
   ui/                 LVGL-Seiten
@@ -172,7 +173,7 @@ licenses/ THIRD_PARTY.md
 - Das eigene WLAN hat immer ein Passwort (mindestens 8 Zeichen); "offen" gibt es nicht.
 - Passwörter liegen unverschlüsselt im Flash, wie bei T-Boot und t-SSH. Das steht im README.
 - Die USB-Konsole gibt keine Passwörter aus. Vor einer Veröffentlichung von Screenshots SSID und IP schwärzen.
-- t-router selbst öffnet in 0.1 auf beiden Seiten keine Dienste außer DHCP im eigenen WLAN.
+- t-router selbst öffnet in 0.1 auf beiden Seiten keine Dienste außer DHCP und DNS im eigenen WLAN.
 
 ## Prüfung
 

@@ -3,6 +3,7 @@
 #include <driver/usb_serial_jtag.h>
 #include <driver/usb_serial_jtag_vfs.h>
 #include <esp_heap_caps.h>
+#include <esp_log.h>
 #include <esp_timer.h>
 #include <lvgl.h>
 #include <lwip/def.h>
@@ -31,6 +32,8 @@ void shot() {
         puts("ERR snapshot");
         return;
     }
+    fflush(stdout);
+    const vprintf_like_t log = esp_log_set_vprintf([](const char *, va_list) { return 0; });  // no log lines in the picture
     printf("SHOT %d %d\n", SCREEN_W, SCREEN_H);
     static char out[SCREEN_W * 4 + 4];
     for (int y = 0; y < SCREEN_H; ++y) {
@@ -40,6 +43,7 @@ void shot() {
     }
     lv_draw_buf_destroy(b);
     puts("END");
+    esp_log_set_vprintf(log);
 }
 
 void state() {
@@ -52,6 +56,7 @@ void state() {
     rl_format_ip(r.ap_ip, ap);
     rl_format_ip(r.conflict_ip, conflict);
     static const char *const names[] = {"off", "connecting", "getting_ip", "up", "waiting"};
+    printf("asleep=%d\n", PowerSave::asleep());
     printf("uptime=%lld uplink=%s fail=%d tboot=%d ip=%s gw=%s dns=%s rssi=%d channel=%d conflict=%s\n",
            esp_timer_get_time() / 1000000, names[r.uplink], r.fail, r.from_tboot, ip, gw, dns, r.rssi, r.channel, conflict);
     printf("ap=%d ap_ip=%s clients=%d down=%llu up=%llu scans=%u error=%s\n", r.ap_up, ap, r.clients, r.down_bytes, r.up_bytes,
