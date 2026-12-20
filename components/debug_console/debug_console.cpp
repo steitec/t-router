@@ -93,6 +93,7 @@ void run(const std::string &cmd) {
 #ifdef TROUTER_VIRTUAL_CLIENT
     else if (name == "crash") abort();
     else if (name == "hang") for (;;) vTaskDelay(1000);
+    else if (name == "demo") demo_on();
     else if (name == "vc") virtual_client_command(arg.c_str());
 #endif
     else if (name == "clearcrash") crash_log_clear();
