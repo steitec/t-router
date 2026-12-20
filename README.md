@@ -54,7 +54,7 @@ Roll the trackball to move, click to choose; Enter in a text field goes to the n
 ## Tested
 
 On a T-Deck Plus under T-Boot 0.3.0, slot 1: start, uplink with T-Boot's WiFi, scan, wrong password, unknown network,
-moving the own network, reset, back to T-Boot. DHCP, fixed IPs, DNS, NAT and port forwards were tested with a simulated
+moving the own network, reconnecting, display sleep, reset, back to T-Boot. DHCP, fixed IPs, DNS, NAT and port forwards were tested with a simulated
 device inside the firmware (`scripts/build.sh --test`); 40 Mbit/s UDP from there to a PC in the uplink network.
 
 Not tested yet: real devices over the air, WPA3, hidden networks, slot 2, long runs, operation without T-Boot.
