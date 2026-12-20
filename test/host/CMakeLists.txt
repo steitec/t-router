@@ -15,3 +15,9 @@ target_include_directories(test_tables PRIVATE stubs ../../components/router_tab
 target_compile_options(test_tables PRIVATE -Wall -Wextra -Werror -fsanitize=address,undefined -g)
 target_link_options(test_tables PRIVATE -fsanitize=address,undefined)
 add_test(NAME tables COMMAND test_tables)
+
+add_executable(test_vpn test_vpn.c ../../components/router_logic/vpn_logic.c)
+target_include_directories(test_vpn PRIVATE ../../components/router_logic/include)
+target_compile_options(test_vpn PRIVATE -Wall -Wextra -Werror -fsanitize=address,undefined -g)
+target_link_options(test_vpn PRIVATE -fsanitize=address,undefined)
+add_test(NAME vpn COMMAND test_vpn)
