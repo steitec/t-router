@@ -17,6 +17,9 @@ auch im README und in der Oberfläche; dort heißt es "protected", nie "anonymou
 - Tunnel steht etwa 1 s nach dem WLAN; DNS und NAT für Geräte laufen hindurch; mit einem Handy bestätigt (`warp=on`).
 - Download am T-Deck 6,4 Mbit/s mit, 16,7 Mbit/s ohne VPN (je eine Messung). Verschlüsselung allein etwa 24 Mbit/s.
 - Freier interner Speicher unter Last mindestens 94 KB.
+- Webseiten sehen mit VPN eine Cloudflare-Adresse statt der eigenen (fünf Dienste am T-Deck, dazu ein Handy).
+- Ein Handy war nach einem Neustart des T-Decks unbemerkt in einem anderen Netz. Dagegen hilft keine Sperre; der Hinweis,
+  den automatischen Netzwechsel am Handy auszuschalten, gehört ins README und auf die Seite VPN.
 
 ## Wege, die geprüft wurden
 
