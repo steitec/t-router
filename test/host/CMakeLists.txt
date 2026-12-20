@@ -1,0 +1,8 @@
+cmake_minimum_required(VERSION 3.16)
+project(trouter_host_tests C)
+enable_testing()
+add_executable(test_logic test_logic.c ../../components/router_logic/router_logic.c)
+target_include_directories(test_logic PRIVATE ../../components/router_logic/include)
+target_compile_options(test_logic PRIVATE -Wall -Wextra -Werror -fsanitize=address,undefined -g)
+target_link_options(test_logic PRIVATE -fsanitize=address,undefined)
+add_test(NAME logic COMMAND test_logic)
