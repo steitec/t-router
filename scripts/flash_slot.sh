@@ -1,11 +1,11 @@
 #!/bin/bash
-# Writes build/t-router.bin into a T-Boot slot over USB: scripts/flash_slot.sh 1|2 [port]
+# Writes build/t-router.bin (or $IMAGE) into a T-Boot slot over USB: scripts/flash_slot.sh 1|2 [port]
 # Checks the partition table of the device first and touches nothing else.
 set -eo pipefail
 cd "$(dirname "$0")/.."
 [ "$1" = 1 ] || [ "$1" = 2 ] || { echo "usage: $0 1|2 [port]" >&2; exit 1; }
 PORT="${2:-$(ls /dev/ttyACM* | head -1)}"
-IMAGE=build/t-router.bin
+IMAGE="${IMAGE:-build/t-router.bin}"
 . "${IDF_PATH:-$HOME/esp/esp-idf-v5.5.4}/export.sh" >/dev/null
 TABLE="$(mktemp)"
 trap 'rm -f "$TABLE"' EXIT

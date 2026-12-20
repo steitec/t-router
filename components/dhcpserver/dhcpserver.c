@@ -1054,6 +1054,24 @@ static u8_t parse_options(dhcps_t *dhcps, u8_t *optptr, s16_t len)
     return s.state;
 }
 
+/* t-router: forget the lease of this client if it does not fit the reservations any more, so that
+ * a new or changed fixed IP also reaches a device that already has an address. */
+static void drop_outdated_lease(dhcps_t *dhcps, const u8_t *mac, u32_t reserved_ip)
+{
+    for (list_node *n = dhcps->plist; n != NULL; n = n->pnext) {
+        struct dhcps_pool *pool = n->pnode;
+        if (memcmp(pool->mac, mac, sizeof(pool->mac)) != 0) {
+            continue;
+        }
+        if ((reserved_ip != 0 && pool->ip.addr != reserved_ip) || is_ip_reserved_for_other(pool->ip.addr, mac)) {
+            node_remove_from_list(&dhcps->plist, n);
+            free(pool);
+            free(n);
+        }
+        return;
+    }
+}
+
 /******************************************************************************
  * FunctionName : parse_msg
  * Description  : parse DHCP message from netif
@@ -1080,6 +1098,8 @@ static s16_t parse_msg(dhcps_t *dhcps, struct dhcps_msg *m, u16_t len)
         first_address.addr = dhcps->dhcps_poll.start_ip.addr;
         dhcps->client_address.addr = dhcps->client_address_plus.addr;
         dhcps->renew = false;
+        const uint32_t reserved_ip = lookup_dhcp_reservation(m->chaddr);
+        drop_outdated_lease(dhcps, m->chaddr, reserved_ip);
 
         if (dhcps->plist != NULL) {
             if (dhcps->has_declined_ip) {
@@ -1138,7 +1158,6 @@ static s16_t parse_msg(dhcps_t *dhcps, struct dhcps_msg *m, u16_t len)
         }
 
         // Check for DHCP reservation for this MAC address
-        uint32_t reserved_ip = lookup_dhcp_reservation(m->chaddr);
         if (reserved_ip != 0) {
             ip4_addr_t res_addr, old_addr;
             res_addr.addr = reserved_ip;
@@ -1156,7 +1175,8 @@ static s16_t parse_msg(dhcps_t *dhcps, struct dhcps_msg *m, u16_t len)
                 ip4_addr3_16(&old_addr), ip4_addr4_16(&old_addr));
         }
 
-        if (dhcps->client_address.addr > dhcps->dhcps_poll.end_ip.addr) {
+        /* t-router: a reserved address may lie outside of the pool and does not move its position */
+        if (reserved_ip == 0 && dhcps->client_address.addr > dhcps->dhcps_poll.end_ip.addr) {
             dhcps->client_address_plus.addr = dhcps->dhcps_poll.start_ip.addr;
             pdhcps_pool = NULL;
             pnode = NULL;
@@ -1172,7 +1192,9 @@ static s16_t parse_msg(dhcps_t *dhcps, struct dhcps_msg *m, u16_t len)
             pnode->pnext = NULL;
             node_insert_to_list(&dhcps->plist, pnode);
 
-            if (dhcps->client_address.addr == dhcps->dhcps_poll.end_ip.addr) {
+            if (reserved_ip != 0) {
+                /* position unchanged */
+            } else if (dhcps->client_address.addr == dhcps->dhcps_poll.end_ip.addr) {
                 dhcps->client_address_plus.addr = dhcps->dhcps_poll.start_ip.addr;
             } else {
                 addr_tmp.addr = htonl(dhcps->client_address.addr);
@@ -1183,7 +1205,7 @@ static s16_t parse_msg(dhcps_t *dhcps, struct dhcps_msg *m, u16_t len)
 
 POOL_CHECK:
 
-        if ((dhcps->client_address.addr > dhcps->dhcps_poll.end_ip.addr) || (ip4_addr_isany(&dhcps->client_address))) {
+        if ((reserved_ip == 0 && dhcps->client_address.addr > dhcps->dhcps_poll.end_ip.addr) || (ip4_addr_isany(&dhcps->client_address))) {
             if (pnode != NULL) {
                 node_remove_from_list(&dhcps->plist, pnode);
                 free(pnode);

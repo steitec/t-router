@@ -5,7 +5,7 @@
 #include <esp_heap_caps.h>
 #include <esp_timer.h>
 #include <lvgl.h>
-#include <lwip/sockets.h>
+#include <lwip/def.h>
 #include <stdio.h>
 #include <stdlib.h>
 
@@ -18,6 +18,9 @@
 #include "settings.h"
 #include "tdeck.h"
 #include "ui.h"
+#ifdef TROUTER_VIRTUAL_CLIENT
+#include "virtual_client.h"
+#endif
 
 namespace {
 std::string line;
@@ -62,38 +65,6 @@ void state() {
     printf("fixed_ips=%d forwards=%d\n", res, maps);
 }
 
-// Asks the router's own DNS forwarder, like a connected device would.
-void dns(const std::string &host) {
-    router_status_t r;
-    router_get_status(&r);
-    uint8_t q[300] = {0x12, 0x34, 1, 0, 0, 1};
-    size_t n = 12;
-    for (size_t a = 0; a < host.size();) {
-        size_t b = host.find('.', a);
-        if (b == std::string::npos) b = host.size();
-        q[n++] = static_cast<uint8_t>(b - a);
-        while (a < b) q[n++] = static_cast<uint8_t>(host[a++]);
-        a = b + 1;
-    }
-    n += 2;
-    q[n++] = 1;  // type A
-    q[n++] = 0;
-    q[n++] = 1;  // class IN
-    const int s = socket(AF_INET, SOCK_DGRAM, 0);
-    const timeval tv = {3, 0};
-    setsockopt(s, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
-    sockaddr_in to = {};
-    to.sin_family = AF_INET;
-    to.sin_port = htons(53);
-    to.sin_addr.s_addr = htonl(r.ap_ip);
-    sendto(s, q, n, 0, reinterpret_cast<sockaddr *>(&to), sizeof(to));
-    uint8_t a[512];
-    const int len = recv(s, a, sizeof(a), 0);
-    close(s);
-    printf("dns bytes=%d id=%s rcode=%d answers=%d\n", len, len > 2 && a[0] == 0x12 && a[1] == 0x34 ? "ok" : "bad",
-           len > 12 ? a[3] & 15 : -1, len > 12 ? a[6] << 8 | a[7] : 0);
-}
-
 void run(const std::string &cmd) {
     const size_t sp = cmd.find(' ');
     const std::string name = cmd.substr(0, sp), arg = sp == std::string::npos ? "" : cmd.substr(sp + 1);
@@ -113,7 +84,9 @@ void run(const std::string &cmd) {
         Input::injectKeys(k.c_str());
     } else if (name == "tb") Input::injectTrackball(arg == "up" ? -1 : 1);
     else if (name == "click") Input::injectClick(80);
-    else if (name == "dns") dns(arg);
+#ifdef TROUTER_VIRTUAL_CLIENT
+    else if (name == "vc") virtual_client_command(arg.c_str());
+#endif
     else if (name == "reconnect") router_apply_uplink();
     else if (name == "show") {
         if (arg == "home") Ui::showHome();

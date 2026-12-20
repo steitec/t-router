@@ -99,6 +99,12 @@ void showFixedIp() {
             setText(fError, "Must be in the network of " + ipText(r.ap_ip) + ", but not the router itself");
             return;
         }
+        load(false);
+        for (int i = 0; i < deviceCount; ++i)
+            if (devices[i].ip == ip && memcmp(devices[i].mac, device.mac, 6)) {
+                setText(fError, nameOf(devices[i]) + " uses this address at the moment");
+                return;
+            }
         const uint32_t old = lookup_dhcp_reservation(device.mac);
         const esp_err_t e = add_dhcp_reservation(device.mac, htonl(ip), text(fName).c_str());
         if (e != ESP_OK) {
