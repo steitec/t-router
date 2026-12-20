@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.2.0 (not released yet)
+## 0.2.0 (2026-12-20)
 
 - **VPN for public WiFi**, free and without an account: one click registers t-router at Cloudflare WARP, afterwards the VPN
   starts by itself
@@ -11,7 +11,6 @@
 - **Trusted networks** that need no VPN
 - **Privacy in foreign networks:** an own MAC address for every network and no device name. Networks chosen on t-router that are
   not trusted see a new address once after the update
-- Signed list of VPN servers in this repository, so that changes do not always need new firmware
 - Start screen with the state of the VPN. The total traffic moved to the devices
 
 ## 0.1.0 (2026-12-20)

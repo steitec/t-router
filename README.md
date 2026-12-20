@@ -106,7 +106,11 @@ With a phone: own WiFi by QR code and internet access. DHCP, fixed IPs, DNS, NAT
 simulated device inside the firmware (`scripts/build.sh --test`); 30 to 40 Mbit/s UDP from there to a PC in the uplink
 network.
 
-Not tested yet: speed with real devices, WPA3, hidden networks, slot 2, battery operation, runs over many hours, operation without T-Boot.
+VPN: with a phone, `warp=on` and 5.4 Mbit/s in a speed test. With the simulated device: no unencrypted packet and no DNS question
+of it left the T-Deck at the start, while changing the network and with the tunnel cut (counted right before the WiFi driver);
+login page played by a PC; own WireGuard server; trusted network; MAC address and DHCP name in a foreign network.
+
+Not tested yet: the VPN in a real hotel or cafe, importing a WireGuard file from the SD card, WPA3, hidden networks, slot 2, battery operation, runs over many hours, operation without T-Boot.
 
 ## Build
 
