@@ -13,6 +13,7 @@ const lv_color_t kBlue = LV_COLOR_MAKE(0x6B, 0x9B, 0xD1);
 const lv_color_t kViolet = LV_COLOR_MAKE(0x9D, 0x8B, 0xD0);
 const lv_color_t kAmber = LV_COLOR_MAKE(0xD6, 0xA5, 0x5C);
 const lv_color_t kGreen = LV_COLOR_MAKE(0x7C, 0xB5, 0x8C);
+const lv_color_t kPink = LV_COLOR_MAKE(0xD9, 0x8A, 0xB3);
 const lv_color_t kGrey = LV_COLOR_MAKE(0x8D, 0x97, 0xA8);
 const lv_color_t kRed = LV_COLOR_MAKE(0xD4, 0x80, 0x7F);
 const lv_color_t kWhite = LV_COLOR_MAKE(0xE4, 0xE8, 0xEE);

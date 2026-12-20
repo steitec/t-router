@@ -20,6 +20,7 @@
 #include "settings.h"
 #include "tdeck.h"
 #include "ui.h"
+#include "vpn.h"
 #ifdef TROUTER_VIRTUAL_CLIENT
 #include "virtual_client.h"
 #endif
@@ -65,6 +66,12 @@ void state() {
     printf("heap_internal=%u min=%u largest=%u psram=%u\n", (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
            (unsigned)heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL),
            (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL), (unsigned)heap_caps_get_free_size(MALLOC_CAP_SPIRAM));
+    vpn_status_t v;
+    vpn_get_status(&v);
+    static const char *const vpn[] = {"off", "no_uplink", "trusted", "setup", "registering", "connecting", "on", "login",
+                                      "login_open", "unreachable"};
+    printf("vpn=%s blocked=%d tunnel=%d trusted=%d login_ms=%u error=%s\n", vpn[v.state], r.blocked, r.tunnel, r.trusted,
+           (unsigned)r.login_ms, v.error);
     int res = 0, maps = 0;
     for (auto &e : dhcp_reservations) res += e.valid;
     for (auto &e : portmap_tab) maps += e.valid;
@@ -94,6 +101,22 @@ void run(const std::string &cmd) {
     else if (name == "crash") abort();
     else if (name == "hang") for (;;) vTaskDelay(1000);
     else if (name == "demo") demo_on();
+    else if (name == "vpn") {  // without the screens
+        settings_t s;
+        settings_get(&s);
+        router_status_t r;
+        router_get_status(&r);
+        if (arg == "accept") vpn_accept_warp();
+        else if (arg == "delete") vpn_delete_registration();
+        else if (arg == "trust" || arg == "untrust") settings_set_trusted(r.ssid, arg == "trust"), router_apply_vpn();
+        else if (arg == "login" || arg == "nologin") router_login(arg == "login");
+        else {
+            if (arg == "on" || arg == "off") s.vpn_on = arg == "on";
+            if (arg == "lock" || arg == "nolock") s.vpn_lock = arg == "lock";
+            settings_save(&s);
+            vpn_apply();
+        }
+    }
     else if (name == "vc") virtual_client_command(arg.c_str());
 #endif
     else if (name == "clearcrash") crash_log_clear();
@@ -109,6 +132,9 @@ void run(const std::string &cmd) {
         else if (arg == "more") Ui::showMore();
         else if (arg == "fixed") Ui::showReservations();
         else if (arg == "about") Ui::showAbout();
+        else if (arg == "vpn") Ui::showVpn();
+        else if (arg == "offer") Ui::showVpnOffer();
+        else if (arg == "login") Ui::showVpnLogin();
         else {
             puts("ERR unknown screen");
             return;

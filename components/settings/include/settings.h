@@ -26,6 +26,10 @@ typedef struct {
     uint32_t ap_ip;  // always /24
     uint32_t dns;    // 0 = the uplink's server
     char country[3];
+    bool vpn_on;
+    bool vpn_lock;    // no internet without VPN
+    bool vpn_asked;   // the offer was shown once
+    uint32_t vpn_kind;  // vpn_kind_t: which access is used
 } settings_t;
 
 void settings_init(void);  // never fails; see settings_error()
@@ -37,6 +41,12 @@ esp_err_t settings_reset(void);  // erases this slot's namespace only; restart a
 
 esp_err_t settings_load_blob(const char *key, void *data, size_t size);  // size must match exactly
 esp_err_t settings_save_blob(const char *key, const void *data, size_t size);
+
+esp_err_t settings_erase_blob(const char *key);
+
+// Networks that need no VPN, by name
+bool settings_trusted(const char *ssid);
+esp_err_t settings_set_trusted(const char *ssid, bool on);
 
 // WiFi network stored in T-Boot's settings (read only)
 bool settings_tboot_wifi(char ssid[33], char psk[64]);

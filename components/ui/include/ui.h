@@ -1,4 +1,8 @@
 #pragma once
+#include <lvgl.h>
+
+#include <string>
+
 // Screens of t-router (320x240). Each show*() builds a new screen and focuses its first widget.
 namespace Ui {
 void begin();
@@ -12,5 +16,9 @@ void showPorts();
 void showMore();
 void showReservations();
 void showAbout();
+void showVpn();
+void showVpnOffer();   // Cloudflare's terms
+void showVpnLogin();   // login page of the uplink
+std::string vpnText(lv_color_t &color);  // one line with the state
 void showConflict();   // uplink and own network use the same addresses
 }

@@ -4,6 +4,7 @@
 #include <esp_random.h>
 #include <esp_timer.h>
 #include <freertos/FreeRTOS.h>
+#include <freertos/semphr.h>
 #include <freertos/task.h>
 #include <lwip/sockets.h>
 #include <string.h>
@@ -13,7 +14,19 @@
 #define PACKET 1500
 
 static const char *TAG = "dns";
-static volatile uint32_t want_ap, want_server;
+static SemaphoreHandle_t mutex;
+typedef struct {
+    uint32_t ap, server;
+    char iface[8];
+} config_t;
+static config_t want;
+
+static config_t wanted(void) {
+    xSemaphoreTake(mutex, portMAX_DELAY);
+    const config_t c = want;
+    xSemaphoreGive(mutex);
+    return c;
+}
 
 typedef struct {
     struct sockaddr_in client;
@@ -22,11 +35,14 @@ typedef struct {
 } pending_t;
 static pending_t pending[PENDING];
 
-static int open_socket(uint32_t bind_ip, uint16_t port) {
+static int open_socket(uint32_t bind_ip, uint16_t port, const char *iface) {
     const int s = socket(AF_INET, SOCK_DGRAM, 0);
     if (s < 0) return -1;
     const struct sockaddr_in a = {.sin_family = AF_INET, .sin_port = htons(port), .sin_addr.s_addr = bind_ip};
-    if (bind(s, (const struct sockaddr *)&a, sizeof(a)) < 0) {
+    struct ifreq i = {0};
+    strlcpy(i.ifr_name, iface, sizeof(i.ifr_name));
+    if (bind(s, (const struct sockaddr *)&a, sizeof(a)) < 0 ||
+        (iface[0] && setsockopt(s, SOL_SOCKET, SO_BINDTODEVICE, &i, sizeof(i)) < 0)) {
         close(s);
         return -1;
     }
@@ -71,16 +87,18 @@ static void from_server(int in, int out, uint32_t server, uint8_t *buf) {
 static void task(void *arg) {
     static uint8_t buf[PACKET];
     int in = -1, out = -1;
-    uint32_t ap = 0;
+    config_t c = {0};
     for (;;) {
-        if (ap != want_ap || in < 0 || out < 0) {
+        const config_t w = wanted();
+        if (c.ap != w.ap || strcmp(c.iface, w.iface) || in < 0 || out < 0) {
             if (in >= 0) close(in);
             if (out >= 0) close(out);
             in = out = -1;
-            ap = want_ap;
-            if (ap) {
-                in = open_socket(ap, 53);
-                out = open_socket(INADDR_ANY, 0);
+            memset(pending, 0, sizeof(pending));
+            c = w;
+            if (c.ap) {
+                in = open_socket(c.ap, 53, "");
+                out = open_socket(INADDR_ANY, 0, c.iface);
                 if (in < 0 || out < 0) ESP_LOGW(TAG, "no socket, trying again");
             }
             if (in < 0 || out < 0) {
@@ -88,20 +106,30 @@ static void task(void *arg) {
                 continue;
             }
         }
+        c = w;
         fd_set set;
         FD_ZERO(&set);
         FD_SET(in, &set);
         FD_SET(out, &set);
         struct timeval tv = {.tv_usec = 500000};
         if (select((in > out ? in : out) + 1, &set, NULL, NULL, &tv) <= 0) continue;
-        if (FD_ISSET(in, &set)) from_client(in, out, want_server, buf);
-        if (FD_ISSET(out, &set)) from_server(in, out, want_server, buf);
+        // The setting may have changed while waiting: never send a question with the old one.
+        const config_t now = wanted();
+        if (memcmp(&now, &c, sizeof(c))) continue;
+        if (FD_ISSET(in, &set)) from_client(in, out, c.server, buf);
+        if (FD_ISSET(out, &set)) from_server(in, out, c.server, buf);
     }
 }
 
-void dns_forward_start(void) { xTaskCreatePinnedToCore(task, "dns", 4096, NULL, 6, NULL, 0); }
+void dns_forward_start(void) {
+    mutex = xSemaphoreCreateMutex();
+    xTaskCreatePinnedToCore(task, "dns", 4096, NULL, 6, NULL, 0);
+}
 
-void dns_forward_set(uint32_t ap_ip, uint32_t server) {
-    want_server = server;
-    want_ap = ap_ip;
+void dns_forward_set(uint32_t ap_ip, uint32_t server, const char *iface) {
+    config_t c = {.ap = ap_ip, .server = server};  // memcmp: unused bytes are 0
+    strncpy(c.iface, iface, sizeof(c.iface) - 1);
+    xSemaphoreTake(mutex, portMAX_DELAY);
+    want = c;
+    xSemaphoreGive(mutex);
 }

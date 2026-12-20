@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.16)
 # Version shown by T-Boot (app descriptor)
-set(PROJECT_VER "0.1.0")
+set(PROJECT_VER "0.2.0")
 set(COMPONENTS main)
 # Test build with a simulated WiFi device (test/virtual_client): scripts/build.sh --test
 if(VIRTUAL_CLIENT)
@@ -11,3 +11,9 @@ if(VIRTUAL_CLIENT)
     idf_build_set_property(TROUTER_VIRTUAL_CLIENT 1)
 endif()
 project(t-router)
+# kill switch in the packet path of lwIP
+idf_component_get_property(lwip lwip COMPONENT_LIB)
+target_compile_definitions(${lwip} PRIVATE "-DESP_IDF_LWIP_HOOK_FILENAME=\"lwip_hooks.h\"")
+target_include_directories(${lwip} PRIVATE components/router_core/include)
+idf_component_get_property(core router_core COMPONENT_LIB)
+target_link_libraries(${lwip} INTERFACE ${core})

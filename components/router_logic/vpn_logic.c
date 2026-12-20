@@ -15,11 +15,11 @@ static bool is_private(uint32_t ip) {
 }
 
 bool vl_packet_ok(bool tunnel_only, bool via_tunnel, uint32_t dst, uint32_t ap_ip, uint32_t uplink_ip,
-                  uint32_t uplink_mask, bool has_forwards) {
+                  uint32_t uplink_mask, bool forward_reply) {
     if (!tunnel_only || via_tunnel) return true;
     if ((dst ^ ap_ip) <= 0xFF || dst == 0xFFFFFFFF || dst >> 28 == 0xE) return true;  // own network
     // Answers to port forwards. A hostile WiFi may declare public addresses as its local network.
-    return has_forwards && uplink_ip && !((dst ^ uplink_ip) & uplink_mask) && is_private(dst);
+    return forward_reply && uplink_ip && !((dst ^ uplink_ip) & uplink_mask) && is_private(dst);
 }
 
 void vl_clamp_mss(uint8_t *ip, size_t len, uint16_t mss) {

@@ -8,8 +8,8 @@
 
 namespace Kit {
 // Palette of T-Boot's dark theme. Every section has its own accent: uplink blue, WiFi teal, devices violet,
-// ports amber, more sage.
-extern const lv_color_t kPanel, kRaised, kTeal, kBlue, kViolet, kAmber, kGreen, kGrey, kRed, kWhite;
+// ports amber, more sage, VPN pink.
+extern const lv_color_t kPanel, kRaised, kTeal, kBlue, kViolet, kAmber, kGreen, kPink, kGrey, kRed, kWhite;
 void section(lv_color_t accent);  // for the screens that follow
 
 using Action = void (*)();

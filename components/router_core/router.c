@@ -11,6 +11,8 @@
 #include <freertos/semphr.h>
 #include <freertos/task.h>
 #include <lwip/inet.h>
+#include <lwip/netif.h>
+#include <esp_netif_net_stack.h>
 #include <esp_netif_sntp.h>
 #include <stdlib.h>
 #include <string.h>
@@ -21,6 +23,7 @@
 #include "netif_hooks.h"
 #include "portmap.h"
 #include "router_logic.h"
+#include "vpn_logic.h"
 
 static const char *TAG = "router";
 
@@ -29,7 +32,7 @@ static const char *TAG = "router";
 #define SCAN_TIMEOUT_MS 15000
 
 typedef enum { M_STA_CONNECTED, M_STA_LOST, M_GOT_IP, M_LOST_IP, M_AP_START, M_SCAN_DONE,
-               M_UPLINK, M_AP, M_DNS, M_SCAN } msg_type_t;
+               M_UPLINK, M_AP, M_DNS, M_SCAN, M_VPN, M_LOGIN, M_TUNNEL } msg_type_t;
 typedef struct {
     msg_type_t type;
     int reason;
@@ -47,6 +50,11 @@ static unsigned attempt;
 static int64_t retry_at, no_ip_at, scan_until;  // ms, 0 = off
 static bool scan_wanted;
 static int ignore_lost;  // disconnects we caused ourselves
+static int64_t login_until;
+static struct netif *tunnel;  // what the VPN component offers; see M_TUNNEL
+static uint32_t tunnel_dns;
+static uint16_t tunnel_mss;
+static SemaphoreHandle_t tunnel_done;
 static bool associated;  // between our esp_wifi_connect() and the next disconnect event
 
 static int64_t now_ms(void) { return esp_timer_get_time() / 1000; }
@@ -55,6 +63,22 @@ static void unlock(void) { xSemaphoreGive(mutex); }
 static void post(msg_type_t type, int reason) {
     const msg_t m = {type, reason};
     xQueueSend(queue, &m, pdMS_TO_TICKS(200));
+}
+
+// Kill switch. Called at every change of the uplink, before anything else uses the new state.
+static void update_gate(void) {
+    settings_t s;
+    settings_get(&s);
+    lock();
+    if (status.uplink != UPLINK_UP) login_until = 0;
+    status.trusted = !status.open_network && settings_trusted(status.ssid);
+    const vl_input_t in = {.on = s.vpn_on, .lock = s.vpn_lock, .uplink_up = status.uplink == UPLINK_UP,
+                           .trusted = status.trusted, .login = login_until != 0};
+    const bool only = vl_tunnel_only(&in);
+    status.blocked = only && !status.tunnel;
+    const uint32_t ip = status.ip, mask = status.mask;
+    unlock();
+    hooks_set_gate(only, htonl(ip), htonl(mask));
 }
 
 static void set_uplink(uplink_state_t s, uplink_fail_t f) {
@@ -66,6 +90,7 @@ static void set_uplink(uplink_state_t s, uplink_fail_t f) {
         status.conflict_ip = 0;
     }
     unlock();
+    update_gate();
 }
 
 // --- own WiFi -------------------------------------------------------------------------------------
@@ -88,14 +113,19 @@ static void update_dns(void) {
     uint32_t server = htonl(s.dns);
     lock();
     const bool up = status.uplink == UPLINK_UP;
-    const bool ap = status.ap_up;
+    const bool ap = status.ap_up, blocked = status.blocked, vpn = status.tunnel;
     unlock();
     esp_netif_dns_info_t d = {0};
     if (!server && esp_netif_get_dns_info(sta_if, ESP_NETIF_DNS_MAIN, &d) == ESP_OK) server = d.ip.u_addr.ip4.addr;
+    char iface[8] = "";
+    if (vpn) {
+        server = htonl(tunnel_dns);
+        netif_index_to_name(netif_get_index(tunnel), iface);
+    } else if (blocked) server = 0;
     lock();
     status.dns = up ? ntohl(server) : 0;
     unlock();
-    dns_forward_set(ap ? htonl(s.ap_ip) : 0, up ? server : 0);
+    dns_forward_set(ap ? htonl(s.ap_ip) : 0, up ? server : 0, iface);
 }
 
 static void configure_ap(void) {
@@ -158,6 +188,7 @@ static void connect_uplink(void) {
     }
     lock();
     status.from_tboot = !own;
+    status.open_network = !s.sta_psk[0];
     strlcpy(status.ssid, s.sta_ssid, sizeof(status.ssid));
     const uplink_fail_t last = status.fail;
     unlock();
@@ -242,12 +273,14 @@ static void uplink_got_ip(void) {
     const bool conflict = rl_subnets_overlap(ip, mask, s.ap_ip, 0xFFFFFF00);
     lock();
     status.uplink = UPLINK_UP;
+    status.uplink_count++;
     status.fail = FAIL_NONE;
     status.ip = ip;
     status.mask = mask;
     status.gw = ntohl(info.gw.addr);
     status.conflict_ip = conflict ? rl_pick_ap_ip(ip, mask, s.ap_ip) : 0;
     unlock();
+    update_gate();
     esp_netif_set_default_netif(sta_if);
     hooks_install(sta_if, ap_if);
     apply_portmap_tab(info.ip.addr);
@@ -341,11 +374,34 @@ static void tick(void) {
     status.rssi = have ? ap.rssi : 0;
     status.channel = channel;
     status.clients = status.ap_up ? list.num : 0;
+    status.login_ms = login_until > now ? (uint32_t)(login_until - now) : 0;
     status.retry_in_ms = retry_at > now ? (uint32_t)(retry_at - now) : 0;
     unlock();
     last_down = down;
     last_up = up;
     last_at = now;
+}
+
+static esp_err_t default_in_lwip(void *t) {
+    netif_set_default(t ? t : esp_netif_get_netif_impl(sta_if));
+    return ESP_OK;
+}
+
+static void apply_tunnel(void) {
+    lock();
+    const bool use = tunnel && status.uplink == UPLINK_UP;
+    status.tunnel = use;
+    unlock();
+    if (use) hooks_set_tunnel(tunnel, tunnel_mss);
+    update_gate();
+    if (use) {
+        esp_netif_tcpip_exec(default_in_lwip, tunnel);
+        update_dns();
+    } else {
+        update_dns();
+        esp_netif_tcpip_exec(default_in_lwip, NULL);
+        hooks_set_tunnel(NULL, 0);
+    }
 }
 
 static void handle(const msg_t *m) {
@@ -381,6 +437,19 @@ static void handle(const msg_t *m) {
             configure_ap();
             break;
         case M_DNS: update_dns(); break;
+        case M_VPN:
+            update_gate();
+            update_dns();
+            break;
+        case M_LOGIN:
+            login_until = m->reason ? now_ms() + ROUTER_LOGIN_MS : 0;
+            update_gate();
+            update_dns();
+            break;
+        case M_TUNNEL:
+            apply_tunnel();
+            xSemaphoreGive(tunnel_done);
+            break;
         case M_SCAN:
             if (!scan_until) start_scan();
             break;
@@ -398,6 +467,7 @@ static void task(void *arg) {
             no_ip_at = 0;
             set_uplink(UPLINK_GETTING_IP, FAIL_NO_IP);
         }
+        if (login_until && now >= login_until) post(M_LOGIN, 0);
         if (scan_until && now >= scan_until) {
             if (scan_wanted) start_scan();
             else finish_scan(false);
@@ -421,6 +491,7 @@ static void on_event(void *arg, esp_event_base_t base, int32_t id, void *data) {
 }
 
 void router_start(void) {
+    tunnel_done = xSemaphoreCreateBinary();
     queue = xQueueCreate(24, sizeof(msg_t));
     mutex = xSemaphoreCreateMutex();
     load_dhcp_reservations();
@@ -439,11 +510,12 @@ void router_start(void) {
     ESP_ERROR_CHECK(esp_event_handler_register(IP_EVENT, ESP_EVENT_ANY_ID, on_event, NULL));
     settings_t s;
     settings_get(&s);
+    update_gate();
+    dns_forward_start();
     configure_ap();
     ESP_ERROR_CHECK_WITHOUT_ABORT(esp_wifi_set_country_code(s.country, true));
     ESP_ERROR_CHECK(esp_wifi_start());
     ESP_ERROR_CHECK_WITHOUT_ABORT(esp_wifi_set_ps(WIFI_PS_NONE));
-    dns_forward_start();
     setenv("TZ", "CET-1CEST,M3.5.0,M10.5.0/3", 1);  // as T-Boot
     tzset();
     const esp_sntp_config_t sntp = ESP_NETIF_SNTP_DEFAULT_CONFIG("pool.ntp.org");
@@ -502,6 +574,17 @@ int router_get_clients(router_client_t *out, int max) {
 void router_apply_uplink(void) { post(M_UPLINK, 0); }
 void router_apply_ap(void) { post(M_AP, 0); }
 void router_apply_dns(void) { post(M_DNS, 0); }
+void router_apply_vpn(void) { post(M_VPN, 0); }
+void router_login(bool open) { post(M_LOGIN, open); }
+
+void router_set_tunnel(struct netif *t, uint32_t dns, uint16_t mss) {
+    tunnel = t;
+    tunnel_dns = dns;
+    tunnel_mss = mss;
+    const msg_t m = {M_TUNNEL, 0};
+    xQueueSend(queue, &m, portMAX_DELAY);
+    xSemaphoreTake(tunnel_done, portMAX_DELAY);
+}
 void router_scan(void) { post(M_SCAN, 0); }
 
 esp_err_t router_set_country(const char *code) { return esp_wifi_set_country_code(code, true); }

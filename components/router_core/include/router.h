@@ -42,6 +42,12 @@ typedef struct {
     uint32_t down_bps, up_bps;
     uint64_t down_bytes, up_bytes;
     bool scanning;
+    bool open_network;    // the uplink has no password
+    bool trusted;         // needs no VPN
+    bool blocked;         // devices have no internet until the VPN is up
+    bool tunnel;          // traffic goes through the VPN
+    uint32_t login_ms;    // != 0: internet open without VPN for a login page, remaining time
+    unsigned uplink_count;  // increases every time the uplink comes up
     unsigned scan_count;  // increases with every finished scan
 } router_status_t;
 
@@ -67,6 +73,12 @@ int router_get_clients(router_client_t *out, int max);
 void router_apply_uplink(void);  // after settings_save(): reconnect
 void router_apply_ap(void);      // after settings_save(): restart the own WiFi
 void router_apply_dns(void);
+void router_apply_vpn(void);  // after settings_save() or settings_set_trusted()
+#define ROUTER_LOGIN_MS (10 * 60000)
+void router_login(bool open);  // open the internet for a login page for at most ROUTER_LOGIN_MS
+// The VPN is usable (tunnel: its interface, dns in host byte order) or gone (NULL). Waits until it applies.
+struct netif;
+void router_set_tunnel(struct netif *tunnel, uint32_t dns, uint16_t mss);
 esp_err_t router_set_country(const char *code);  // two letters; not stored
 // Change the router address; reservations and port forwards move along. Disconnects all devices.
 esp_err_t router_move_ap(uint32_t new_ip);

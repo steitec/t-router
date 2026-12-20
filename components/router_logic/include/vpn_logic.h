@@ -22,7 +22,7 @@ bool vl_tunnel_only(const vl_input_t *in);  // devices may only use the tunnel
 
 // May a packet of a device leave? via_tunnel: its route leads into the tunnel right now.
 bool vl_packet_ok(bool tunnel_only, bool via_tunnel, uint32_t dst, uint32_t ap_ip, uint32_t uplink_ip,
-                  uint32_t uplink_mask, bool has_forwards);
+                  uint32_t uplink_mask, bool forward_reply);
 
 // Limits the segment size in a TCP SYN so that packets fit into the tunnel. ip: IPv4 packet.
 void vl_clamp_mss(uint8_t *ip, size_t len, uint16_t mss);

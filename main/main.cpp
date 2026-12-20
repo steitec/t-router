@@ -11,6 +11,7 @@
 #include "settings.h"
 #include "tdeck.h"
 #include "ui.h"
+#include "vpn.h"
 
 // Display, input and serial console share one task: LVGL is not thread-safe.
 static void uiTask(void *) {
@@ -34,5 +35,6 @@ extern "C" void app_main() {
     settings_init();
     crash_log_init();
     router_start();
+    vpn_start();
     xTaskCreatePinnedToCore(uiTask, "ui", 12288, nullptr, 4, nullptr, 1);
 }

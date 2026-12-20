@@ -5,4 +5,5 @@
 #include <stdint.h>
 
 void dns_forward_start(void);
-void dns_forward_set(uint32_t ap_ip, uint32_t server);  // network byte order, 0 = off
+// Network byte order, 0 = off. iface: name of the only interface the questions may use, "" = any.
+void dns_forward_set(uint32_t ap_ip, uint32_t server, const char *iface);

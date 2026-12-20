@@ -7,7 +7,7 @@
 using namespace Kit;
 
 namespace {
-lv_obj_t *upName, *upInfo, *apName, *apInfo, *down, *up, *total, *note;
+lv_obj_t *upName, *upInfo, *apName, *apInfo, *down, *up, *vpnRow, *vpnLabel, *note;
 
 std::string ip(uint32_t v) {
     char s[16];
@@ -61,11 +61,15 @@ void refresh(lv_timer_t *) {
     rl_format_rate(r.up_bps, b, sizeof(b));
     setText(down, std::string(LV_SYMBOL_DOWN " ") + a);
     setText(up, std::string(LV_SYMBOL_UP " ") + b);
-    rl_format_bytes(r.down_bytes, a, sizeof(a));
-    rl_format_bytes(r.up_bytes, b, sizeof(b));
-    setText(total, std::string("total  ") + a + " / " + b);
     const char *err = settings_error();
     setText(note, err ? err : r.conflict_ip ? "Both networks use the same addresses" : "");
+    setText(vpnLabel, Ui::vpnText(color));
+    lv_obj_set_style_border_color(vpnRow, color, 0);
+    lv_obj_set_style_text_color(vpnLabel, color, 0);
+    // Offer the VPN once, as soon as there is internet. Not over the question about the addresses.
+    settings_t s;
+    settings_get(&s);
+    if (!s.vpn_asked && !s.vpn_on && r.uplink == UPLINK_UP && !r.conflict_ip && !PowerSave::asleep()) Ui::showVpnOffer();
 }
 
 lv_obj_t *block(lv_obj_t *parent, const char *title, lv_color_t color, lv_obj_t **name, lv_obj_t **info) {
@@ -97,9 +101,10 @@ void showHome() {
     lv_obj_set_style_pad_row(c, 1, 0);
     block(c, "UPLINK", kBlue, &upName, &upInfo);
     block(c, "MY WIFI", kTeal, &apName, &apInfo);
-    label(c, "TRAFFIC", kViolet, &lv_font_montserrat_12);
+    vpnRow = listRow(c, "VPN", "", [](lv_event_t *) { showVpn(); }, 0);
+    lv_obj_set_style_pad_all(vpnRow, 5, 0);
+    vpnLabel = lv_obj_get_child(vpnRow, 0);
     twoLabels(c, &down, kGreen, &up, kAmber);
-    total = label(c, "", kGrey, &lv_font_montserrat_12);
     note = label(c, "", kRed, &lv_font_montserrat_12);
     focus(filled(button(f, "Uplink", [](lv_event_t *) { showUplink(); }, nullptr, true), kBlue));
     filled(button(f, "WiFi", [](lv_event_t *) { showWifi(); }, nullptr, true), kTeal);

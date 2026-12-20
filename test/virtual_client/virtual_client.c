@@ -16,6 +16,7 @@
 #include "dhcp_reservations.h"
 #include "portmap.h"
 
+uint32_t hooks_dropped(void);
 static uint8_t mac[6] = {0x02, 0x54, 0x52, 0x00, 0x00, 0x01};
 static struct netif *ap;
 static netif_linkoutput_fn real_output;
@@ -167,6 +168,66 @@ static esp_err_t install(void *ctx) {
     return ESP_OK;
 }
 
+// --- leak test: what really leaves on the uplink's radio ---
+static netif_linkoutput_fn sta_output;
+static volatile bool cut, flowing;
+static volatile uint32_t watch_ip, leaks, dns_leaks, encrypted, sent;
+
+static bool contains(const uint8_t *p, int n, const char *text) {
+    const int k = (int)strlen(text);
+    for (int i = 0; i + k <= n; i++)
+        if (!memcmp(p + i, text, k)) return true;
+    return false;
+}
+
+static err_t uplink_output(struct netif *n, struct pbuf *p) {
+    static uint8_t c[200];
+    const int len = pbuf_copy_partial(p, c, sizeof(c), 0);
+    if (len >= 42 && get16(c + 12) == 0x0800) {
+        uint32_t dst;
+        memcpy(&dst, c + 30, 4);
+        const int port = c[23] == 17 ? get16(c + 36) : 0;
+        if (dst == watch_ip && (c[23] == 1 || port == 53)) leaks++;
+        if (contains(c + 42, len - 42, "leaktest")) dns_leaks++;
+        if (port == 2408 || port == 500 || port == 1701 || port == 4500 || port == 51820) {
+            encrypted++;
+            if (cut) return ERR_OK;
+        }
+    }
+    return sta_output(n, p);
+}
+
+static esp_err_t install_uplink(void *ctx) {
+    struct netif *sta = esp_netif_get_netif_impl(esp_netif_get_handle_from_ifkey("WIFI_STA_DEF"));
+    if (sta->linkoutput != uplink_output) {
+        sta_output = sta->linkoutput;
+        sta->linkoutput = uplink_output;
+    }
+    return ESP_OK;
+}
+
+// A device that never stops: ping and direct DNS to watch_ip, DNS question to the router, all the time
+static void flow(void *arg) {
+    static uint8_t f[400];
+    static const uint8_t q[] = {0x55, 0x55, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0, 8, 'l', 'e', 'a', 'k', 't', 'e', 's', 't',
+                                7, 'e', 'x', 'a', 'm', 'p', 'l', 'e', 0, 0, 1, 0, 1};
+    while (flowing) {
+        uint8_t *e = f + 34;
+        memset(e, 0, 40);
+        e[0] = 8;
+        put16(e + 4, 0x4C4B);
+        put16(e + 2, fold(sum(e, 40, 0)));
+        send_ip(f, my_ip, watch_ip, 1, 40);
+        memcpy(f + 42, q, sizeof(q));
+        send_udp(f, my_ip, watch_ip, 5400, 53, sizeof(q));
+        memcpy(f + 42, q, sizeof(q));
+        send_udp(f, my_ip, dns_ip, 5401, 53, sizeof(q));
+        sent += 3;
+        vTaskDelay(pdMS_TO_TICKS(10));
+    }
+    vTaskDelete(NULL);
+}
+
 static bool wait_answer(void) { return xSemaphoreTake(answer, pdMS_TO_TICKS(3000)); }
 
 static bool dhcp_step(uint8_t *f, uint8_t type, uint32_t wish, uint32_t server) {
@@ -274,5 +335,22 @@ void virtual_client_command(const char *args) {
         printf("vc forward: %d\n", add_portmap(a[0] == 'u' ? PROTO_UDP : PROTO_TCP, (uint16_t)atoi(b), my_ip, (uint16_t)atoi(c)));
     else if (!strcmp(cmd, "unforward"))
         printf("vc unforward: %d\n", del_portmap(a[0] == 'u' ? PROTO_UDP : PROTO_TCP, (uint16_t)atoi(b)));
-    else puts("vc: unknown command");
+    else if (!strcmp(cmd, "flow")) {  // flow IP | flow stop
+        esp_netif_tcpip_exec(install_uplink, NULL);
+        const bool was = flowing;
+        flowing = strcmp(a, "stop") != 0;
+        if (flowing) {
+            watch_ip = inet_addr(a);
+            leaks = dns_leaks = encrypted = sent = 0;
+            if (!was) xTaskCreatePinnedToCore(flow, "flow", 4096, NULL, 5, NULL, 1);
+        }
+        puts("vc flow: ok");
+    } else if (!strcmp(cmd, "leaks"))
+        printf("vc leaks: sent=%u plain=%u dns=%u encrypted=%u dropped=%u\n", (unsigned)sent, (unsigned)leaks,
+               (unsigned)dns_leaks, (unsigned)encrypted, (unsigned)hooks_dropped());
+    else if (!strcmp(cmd, "cut")) {  // the uplink swallows WireGuard
+        esp_netif_tcpip_exec(install_uplink, NULL);
+        cut = a[0] == '1';
+        printf("vc cut: %d\n", cut);
+    } else puts("vc: unknown command");
 }

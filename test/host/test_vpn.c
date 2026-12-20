@@ -2,6 +2,7 @@
 #include <string.h>
 
 #include "vpn_logic.h"
+#include "vpn_profile.h"
 
 static int failed;
 #define CHECK(c) do { if (!(c)) { printf("%s:%d: %s\n", __FILE__, __LINE__, #c); failed++; } } while (0)
@@ -89,7 +90,60 @@ static void probe(void) {
     CHECK(!vl_http_date("Sun, 20 Dec 2099 12:00:00 GMT") && !vl_http_date("Sun, 20 Dec 1999 12:00:00 GMT"));
 }
 
+#define K1 "AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyA="
+#define K2 "//////////////////////////////////////////8="
+#define GOOD "[Interface]\nPrivateKey = " K1 "\nAddress = fd00::2/128, 10.2.0.2/32\nDNS = 10.2.0.1\n\n[Peer]\n# server\n" \
+             "PublicKey = " K2 "\nAllowedIPs = 0.0.0.0/0, ::/0\nEndpoint = vpn.example.org:51820\n"
+
+static void replaced(const char *from, const char *to, bool good) {
+    char t[1200];
+    vpn_profile_t p;
+    const char *at = strstr(GOOD, from);
+    CHECK(at != NULL);
+    snprintf(t, sizeof(t), "%.*s%s%s", (int)(at - GOOD), GOOD, to, at + strlen(from));
+    const char *err = vp_parse_conf(t, &p);
+    if (!err != good) printf("\"%s\" -> \"%s\": %s\n", from, to, err ? err : "accepted"), failed++;
+}
+
+static void conf(void) {
+    uint8_t key[32];
+    char text[45];
+    CHECK(vp_key_decode(K1, key) && key[0] == 1 && key[31] == 32);
+    vp_key_encode(key, text);
+    CHECK(!strcmp(text, K1));
+    CHECK(!vp_key_decode("", key) && !vp_key_decode("AQID", key));
+    vpn_profile_t p;
+    CHECK(!vp_parse_conf(GOOD, &p));
+    CHECK(p.ip == IP(10, 2, 0, 2) && p.dns == IP(10, 2, 0, 1) && p.ports[0] == 51820 && !p.ports[1]);
+    CHECK(!strcmp(p.host, "vpn.example.org") && p.peer_key[0] == 0xFF && p.mtu == 1420 && !p.has_preshared && vp_valid(&p));
+    CHECK(vp_parse_conf("", &p) && vp_parse_conf("hello", &p) && vp_parse_conf("[Interface]\n", &p));
+    replaced("\nDNS = 10.2.0.1", "", true);
+    replaced("DNS = 10.2.0.1", "dns=10.2.0.1\r", true);
+    replaced("DNS = 10.2.0.1", "MTU = 1280", true);
+    replaced("DNS = 10.2.0.1", "MTU = 99", false);
+    replaced("DNS = 10.2.0.1", "PostUp = something", true);
+    replaced("fd00::2/128, 10.2.0.2/32", "fd00::2/128", false);
+    replaced("PrivateKey = AQ", "PrivateKey = A", false);
+    replaced("PublicKey = //", "PublicKey = !/", false);
+    replaced("0.0.0.0/0, ::/0", "10.0.0.0/8", false);
+    replaced("0.0.0.0/0, ::/0", "10.0.0.0/0", false);
+    replaced("0.0.0.0/0, ::/0", "::/0,0.0.0.0/0", true);
+    replaced("vpn.example.org:51820", "vpn.example.org", false);
+    replaced("vpn.example.org:51820", "vpn.example.org:0", false);
+    replaced("vpn.example.org:51820", "[2001:db8::1]:51820", false);
+    replaced("vpn.example.org:51820", ":51820", false);
+    replaced("# server", "PresharedKey = " K1, true);
+    replaced("# server", "PresharedKey = abc", false);
+    replaced("# server", "PublicKey = " K1 "\n[Peer]", false);
+    for (size_t n = 0; n < strlen(GOOD); n++) {  // cut off anywhere: never a crash, never an invalid profile
+        char t[1200];
+        snprintf(t, sizeof(t), "%.*s", (int)n, GOOD);
+        if (!vp_parse_conf(t, &p)) CHECK(vp_valid(&p));
+    }
+}
+
 int main(void) {
+    conf();
     gate();
     packets();
     mss();

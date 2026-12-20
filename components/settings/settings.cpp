@@ -16,6 +16,7 @@ static const char *TAG = "settings";
 static settings_t current;
 static SemaphoreHandle_t mutex;
 static const char *error;
+static char trusted[4][33];  // newest first
 
 static void readStr(nvs_handle_t h, const char *key, char *out, size_t size) {
     char buf[65];
@@ -33,6 +34,7 @@ static void defaults(settings_t &s) {
     esp_read_mac(mac, ESP_MAC_WIFI_SOFTAP);
     snprintf(s.ap_ssid, sizeof(s.ap_ssid), "T-Deck-%02X%02X", mac[4], mac[5]);
     s.ap_on = true;
+    s.vpn_lock = true;
     s.ap_ip = 0xC0A80401;  // 192.168.4.1
     s.sta_mask = 0xFFFFFF00;
     strcpy(s.country, "DE");
@@ -45,9 +47,11 @@ static esp_err_t write(const settings_t &s) {
     const struct { const char *key; const char *value; } strings[] = {
         {"sta_ssid", s.sta_ssid}, {"sta_psk", s.sta_psk}, {"ap_ssid", s.ap_ssid}, {"ap_psk", s.ap_psk}, {"country", s.country}};
     const struct { const char *key; bool value; } flags[] = {
-        {"sta_static", s.sta_static}, {"ap_on", s.ap_on}, {"ap_hidden", s.ap_hidden}, {"ap_wpa3", s.ap_wpa3}};
+        {"sta_static", s.sta_static}, {"ap_on", s.ap_on}, {"ap_hidden", s.ap_hidden}, {"ap_wpa3", s.ap_wpa3},
+        {"vpn_on", s.vpn_on}, {"vpn_lock", s.vpn_lock}, {"vpn_asked", s.vpn_asked}};
     const struct { const char *key; uint32_t value; } numbers[] = {
-        {"sta_ip", s.sta_ip}, {"sta_mask", s.sta_mask}, {"sta_gw", s.sta_gw}, {"ap_ip", s.ap_ip}, {"dns", s.dns}};
+        {"sta_ip", s.sta_ip}, {"sta_mask", s.sta_mask}, {"sta_gw", s.sta_gw}, {"ap_ip", s.ap_ip}, {"dns", s.dns},
+        {"vpn_kind", s.vpn_kind}};
     for (auto &e : strings) if (err == ESP_OK) err = nvs_set_str(h, e.key, e.value);
     for (auto &e : flags) if (err == ESP_OK) err = nvs_set_u8(h, e.key, e.value);
     for (auto &e : numbers) if (err == ESP_OK) err = nvs_set_u32(h, e.key, e.value);
@@ -80,6 +84,10 @@ void settings_init(void) {
         readBool(h, "ap_on", s.ap_on);
         readBool(h, "ap_hidden", s.ap_hidden);
         readBool(h, "ap_wpa3", s.ap_wpa3);
+        readBool(h, "vpn_on", s.vpn_on);
+        readBool(h, "vpn_lock", s.vpn_lock);
+        readBool(h, "vpn_asked", s.vpn_asked);
+        nvs_get_u32(h, "vpn_kind", &s.vpn_kind);
         nvs_get_u32(h, "sta_ip", &s.sta_ip);
         nvs_get_u32(h, "sta_mask", &s.sta_mask);
         nvs_get_u32(h, "sta_gw", &s.sta_gw);
@@ -103,6 +111,8 @@ void settings_init(void) {
     }
     setError(err);
     current = s;
+    if (init != ESP_OK || settings_load_blob("trusted", trusted, sizeof(trusted)) != ESP_OK) memset(trusted, 0, sizeof(trusted));
+    for (auto &t : trusted) t[32] = 0;
 }
 
 void settings_get(settings_t *out) {
@@ -154,6 +164,37 @@ esp_err_t settings_save_blob(const char *key, const void *data, size_t size) {
     }
     setError(err);
     return err;
+}
+
+esp_err_t settings_erase_blob(const char *key) {
+    nvs_handle_t h;
+    esp_err_t err = nvs_open(tbootNvsNamespace(), NVS_READWRITE, &h);
+    if (err != ESP_OK) return err;
+    err = nvs_erase_key(h, key);
+    if (err == ESP_ERR_NVS_NOT_FOUND) err = ESP_OK;
+    if (err == ESP_OK) err = nvs_commit(h);
+    nvs_close(h);
+    return err;
+}
+
+bool settings_trusted(const char *ssid) {
+    bool found = false;
+    xSemaphoreTake(mutex, portMAX_DELAY);
+    for (auto &t : trusted) found |= ssid[0] && !strcmp(t, ssid);
+    xSemaphoreGive(mutex);
+    return found;
+}
+
+esp_err_t settings_set_trusted(const char *ssid, bool on) {
+    char list[4][33] = {};
+    int n = 0;
+    xSemaphoreTake(mutex, portMAX_DELAY);
+    if (on) strlcpy(list[n++], ssid, 33);
+    for (auto &t : trusted)
+        if (n < 4 && t[0] && strcmp(t, ssid)) strlcpy(list[n++], t, 33);
+    memcpy(trusted, list, sizeof(trusted));
+    xSemaphoreGive(mutex);
+    return settings_save_blob("trusted", list, sizeof(list));
 }
 
 bool settings_tboot_wifi(char ssid[33], char psk[64]) {
