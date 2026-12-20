@@ -16,6 +16,7 @@ a WiFi.
 - **Devices:** who is connected, with name, address, signal and traffic.
 - **Fixed IPs** (10) and **port forwards** (32, TCP and UDP).
 - Reconnects by itself and says why the uplink is gone (password, not found, no address).
+- Restarts by itself after a crash or hang; **More → About** shows the reason.
 - Notices when both networks use the same addresses and offers to move its own.
 - The display sleeps after T-Boot's sleep time, the router keeps running. A trackball click wakes it.
 
@@ -53,9 +54,11 @@ Roll the trackball to move, click to choose; Enter in a text field goes to the n
 
 ## Tested
 
-With a phone: own WiFi by QR code and internet access. On a T-Deck Plus under T-Boot 0.3.0, slot 1: start, uplink with T-Boot's WiFi, scan, wrong password, unknown network,
-moving the own network, reconnecting, display sleep, reset, back to T-Boot. DHCP, fixed IPs, DNS, NAT and port forwards were tested with a simulated
-device inside the firmware (`scripts/build.sh --test`); 40 Mbit/s UDP from there to a PC in the uplink network.
+On a T-Deck Plus under T-Boot 0.3.0, slot 1: start, uplink with T-Boot's WiFi, scan, wrong password, unknown network,
+moving the own network, reconnecting, display sleep, reset, restart after a forced crash and hang, back to T-Boot.
+With a phone: own WiFi by QR code and internet access. DHCP, fixed IPs, DNS, NAT and port forwards were tested with a
+simulated device inside the firmware (`scripts/build.sh --test`); 30 to 40 Mbit/s UDP from there to a PC in the uplink
+network.
 
 Not tested yet: speed with real devices, WPA3, hidden networks, slot 2, long runs, operation without T-Boot.
 
@@ -80,6 +83,7 @@ components/router_core/    uplink, own WiFi, NAT, DNS forwarding
 components/router_logic/   logic without hardware (host tests)
 components/router_tables/  fixed IPs, port forwards
 components/dhcpserver/     DHCP server with fixed IPs
+components/crash_log/      reason of the last crash
 components/settings/       everything stored in NVS
 components/tdeck_hw/       display, keyboard, trackball, touch, sleep
 components/ui/             screens

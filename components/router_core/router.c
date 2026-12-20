@@ -3,6 +3,7 @@
 #include <esp_event.h>
 #include <esp_log.h>
 #include <esp_netif.h>
+#include <esp_task_wdt.h>
 #include <esp_timer.h>
 #include <esp_wifi.h>
 #include <freertos/FreeRTOS.h>
@@ -387,7 +388,9 @@ static void handle(const msg_t *m) {
 }
 
 static void task(void *arg) {
+    esp_task_wdt_add(NULL);
     for (;;) {
+        esp_task_wdt_reset();
         msg_t m;
         if (xQueueReceive(queue, &m, pdMS_TO_TICKS(250))) handle(&m);
         const int64_t now = now_ms();

@@ -47,3 +47,8 @@ CONFIG_LV_BUILD_EXAMPLES=n
 CONFIG_LV_USE_DEMO_WIDGETS=n
 # T-Boot and the other slot share the NVS: calibrate at every start instead of storing it there
 CONFIG_ESP_PHY_CALIBRATION_AND_DATA_STORAGE=n
+# A hung task restarts t-router. Idle tasks are not watched: routing at full load may use a whole core.
+CONFIG_ESP_TASK_WDT_PANIC=y
+CONFIG_ESP_TASK_WDT_TIMEOUT_S=15
+CONFIG_ESP_TASK_WDT_CHECK_IDLE_TASK_CPU0=n
+CONFIG_ESP_TASK_WDT_CHECK_IDLE_TASK_CPU1=n

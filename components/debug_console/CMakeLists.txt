@@ -1,4 +1,4 @@
-set(requires lvgl__lvgl tdeck_hw ui router_core router_tables router_logic settings lwip esp_driver_usb_serial_jtag)
+set(requires crash_log lvgl__lvgl tdeck_hw ui router_core router_tables router_logic settings lwip esp_driver_usb_serial_jtag)
 idf_build_get_property(virtual_client TROUTER_VIRTUAL_CLIENT)
 if(virtual_client)
     list(APPEND requires virtual_client)

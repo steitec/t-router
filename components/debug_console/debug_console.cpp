@@ -12,6 +12,7 @@
 
 #include <string>
 
+#include "crash_log.h"
 #include "dhcp_reservations.h"
 #include "portmap.h"
 #include "router.h"
@@ -56,7 +57,7 @@ void state() {
     rl_format_ip(r.ap_ip, ap);
     rl_format_ip(r.conflict_ip, conflict);
     static const char *const names[] = {"off", "connecting", "getting_ip", "up", "waiting"};
-    printf("asleep=%d\n", PowerSave::asleep());
+    printf("asleep=%d charging=%d\ncrash=%s\n", PowerSave::asleep(), Power::charging(), crash_log_last());
     printf("uptime=%lld uplink=%s fail=%d tboot=%d ip=%s gw=%s dns=%s rssi=%d channel=%d conflict=%s\n",
            esp_timer_get_time() / 1000000, names[r.uplink], r.fail, r.from_tboot, ip, gw, dns, r.rssi, r.channel, conflict);
     printf("ap=%d ap_ip=%s clients=%d down=%llu up=%llu scans=%u error=%s\n", r.ap_up, ap, r.clients, r.down_bytes, r.up_bytes,
@@ -90,8 +91,11 @@ void run(const std::string &cmd) {
     } else if (name == "tb") Input::injectTrackball(arg == "up" ? -1 : 1);
     else if (name == "click") Input::injectClick(80);
 #ifdef TROUTER_VIRTUAL_CLIENT
+    else if (name == "crash") abort();
+    else if (name == "hang") for (;;) vTaskDelay(1000);
     else if (name == "vc") virtual_client_command(arg.c_str());
 #endif
+    else if (name == "clearcrash") crash_log_clear();
     else if (name == "reconnect") router_apply_uplink();
     else if (name == "show") {
         if (arg == "home") Ui::showHome();

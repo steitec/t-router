@@ -5,6 +5,7 @@
 #include <string.h>
 
 #include "TBootApi.h"
+#include "crash_log.h"
 #include "router.h"
 #include "router_logic.h"
 #include "settings.h"
@@ -73,6 +74,7 @@ void showAbout() {
           kWhite, &lv_font_montserrat_16);
     label(c, "Free memory  " + std::to_string(heap_caps_get_free_size(MALLOC_CAP_INTERNAL) / 1024) + " KB internal, " +
                  std::to_string(heap_caps_get_free_size(MALLOC_CAP_SPIRAM) / 1024) + " KB PSRAM", kGrey);
+    if (crash_log_last()[0]) label(c, std::string("Last crash: ") + crash_log_last(), kAmber, &lv_font_montserrat_12);
     label(c, "MIT License, (c) 2026 Ralf Steinert\n"
              "Port forwards, fixed IPs and counters: (c) 2026 martin-ger, MIT "
              "(github.com/martin-ger/esp32_ethernet_router)\n"
