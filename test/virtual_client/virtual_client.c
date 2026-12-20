@@ -5,6 +5,7 @@
 #include <esp_system.h>
 #include <esp_netif_net_stack.h>
 #include <esp_timer.h>
+#include <esp_private/wifi.h>
 #include <freertos/FreeRTOS.h>
 #include <freertos/semphr.h>
 #include <freertos/task.h>
@@ -17,6 +18,9 @@
 
 #include "dhcp_reservations.h"
 #include "portmap.h"
+#include "router.h"
+#include "settings.h"
+#include "vpn.h"
 
 uint32_t hooks_dropped(void);
 static uint8_t mac[6] = {0x02, 0x54, 0x52, 0x00, 0x00, 0x01};
@@ -171,10 +175,11 @@ static esp_err_t install(void *ctx) {
 }
 
 // --- leak test: what really leaves on the uplink's radio ---
-static netif_linkoutput_fn sta_output;
 static volatile bool cut, flowing;
 static volatile uint32_t watch_ip, leaks, dns_leaks, encrypted, sent;
 
+static uint32_t frames_out;
+static char dhcp_seen[100] = "none";
 static bool contains(const uint8_t *p, int n, const char *text) {
     const int k = (int)strlen(text);
     for (int i = 0; i + k <= n; i++)
@@ -182,21 +187,44 @@ static bool contains(const uint8_t *p, int n, const char *text) {
     return false;
 }
 
-static err_t uplink_output(struct netif *n, struct pbuf *p) {
-    static uint8_t c[200];
-    const int len = pbuf_copy_partial(p, c, sizeof(c), 0);
+// Returns false if the frame must not go out. Called for every frame of the uplink, right before the radio.
+static bool uplink_frame(const uint8_t *c, int len) {
+    frames_out++;
     if (len >= 42 && get16(c + 12) == 0x0800) {
         uint32_t dst;
         memcpy(&dst, c + 30, 4);
         const int port = c[23] == 17 ? get16(c + 36) : 0;
+        if (port == 67) {  // what t-router tells the uplink about itself; first 3 bytes of the address only
+            char o12[33] = "-";
+            bool vendor = false;
+            for (int i = 42 + 240; i + 2 < len && c[i] != 255; i += c[i] ? c[i + 1] + 2 : 1) {
+                if (c[i] == 12) snprintf(o12, sizeof(o12), "%.*s", c[i + 1], (const char *)c + i + 2);
+                vendor |= c[i] == 60;
+            }
+            snprintf(dhcp_seen, sizeof(dhcp_seen), "from=%02x:%02x:%02x same_in_dhcp=%d name=%s vendor=%d", c[6], c[7], c[8],
+                     !memcmp(c + 6, c + 42 + 28, 6), o12, vendor);
+        }
         if (dst == watch_ip && (c[23] == 1 || port == 53)) leaks++;
         if (contains(c + 42, len - 42, "leaktest")) dns_leaks++;
         if (port == 2408 || port == 500 || port == 1701 || port == 4500 || port == 51820) {
             encrypted++;
-            if (cut) return ERR_OK;
+            if (cut) return false;
         }
     }
-    return sta_output(n, p);
+    return true;
+}
+
+// Wrapped by the linker: the last functions before the WiFi driver. netif hooks would get lost whenever
+// ESP-IDF creates the interface again.
+int __real_esp_wifi_internal_tx(wifi_interface_t ifx, void *buffer, uint16_t len);
+int __wrap_esp_wifi_internal_tx(wifi_interface_t ifx, void *buffer, uint16_t len) {
+    if (ifx == WIFI_IF_STA && !uplink_frame(buffer, len)) return 0;
+    return __real_esp_wifi_internal_tx(ifx, buffer, len);
+}
+esp_err_t __real_esp_wifi_internal_tx_by_ref(wifi_interface_t ifx, void *buffer, size_t len, void *ref);
+esp_err_t __wrap_esp_wifi_internal_tx_by_ref(wifi_interface_t ifx, void *buffer, size_t len, void *ref) {
+    if (ifx == WIFI_IF_STA && !uplink_frame(buffer, (int)len)) return ESP_OK;
+    return __real_esp_wifi_internal_tx_by_ref(ifx, buffer, len, ref);
 }
 
 static char portal[16];
@@ -218,15 +246,6 @@ int __wrap_trouter_ip4_input(struct pbuf *p, struct netif *inp) {
         }
     }
     return __real_trouter_ip4_input(p, inp);
-}
-
-static esp_err_t install_uplink(void *ctx) {
-    struct netif *sta = esp_netif_get_netif_impl(esp_netif_get_handle_from_ifkey("WIFI_STA_DEF"));
-    if (sta->linkoutput != uplink_output) {
-        sta_output = sta->linkoutput;
-        sta->linkoutput = uplink_output;
-    }
-    return ESP_OK;
 }
 
 // A device that never stops: ping and direct DNS to watch_ip, DNS question to the router, all the time
@@ -293,6 +312,13 @@ void virtual_client_command(const char *args) {
     esp_netif_tcpip_exec(install, NULL);
     char cmd[12] = "", a[80] = "", b[12] = "", c[12] = "";
     sscanf(args, "%11s %79s %11s %11s", cmd, a, b, c);
+    static char conf[1000];
+    if (!strncmp(args, "conf ", 5)) {  // a WireGuard file line by line, as from the SD card
+        strlcat(conf, args + 5, sizeof(conf));
+        strlcat(conf, "\n", sizeof(conf));
+        puts("vc conf: ok");
+        return;
+    }
     char s[3][16];
     if (!strcmp(cmd, "mac")) {  // another device
         mac[5] = (uint8_t)atoi(a);
@@ -362,7 +388,6 @@ void virtual_client_command(const char *args) {
     else if (!strcmp(cmd, "unforward"))
         printf("vc unforward: %d\n", del_portmap(a[0] == 'u' ? PROTO_UDP : PROTO_TCP, (uint16_t)atoi(b)));
     else if (!strcmp(cmd, "flow")) {  // flow IP | flow stop
-        esp_netif_tcpip_exec(install_uplink, NULL);
         const bool was = flowing;
         flowing = strcmp(a, "stop") != 0;
         if (flowing) {
@@ -371,19 +396,32 @@ void virtual_client_command(const char *args) {
             if (!was) xTaskCreatePinnedToCore(flow, "flow", 4096, NULL, 5, NULL, 1);
         }
         puts("vc flow: ok");
-    } else if (!strcmp(cmd, "bootflow")) {  // restart and send from the first moment on
+    } else if (!strcmp(cmd, "seen")) printf("vc seen: %s frames=%u\n", dhcp_seen, (unsigned)frames_out);
+    else if (!strcmp(cmd, "bootflow")) {  // restart and send from the first moment on
         boot_magic = 0x54524654;
         strlcpy(boot_ip, a, sizeof(boot_ip));
         esp_restart();
     } else if (!strcmp(cmd, "leaks"))
         printf("vc leaks: sent=%u plain=%u dns=%u encrypted=%u dropped=%u\n", (unsigned)sent, (unsigned)leaks,
                (unsigned)dns_leaks, (unsigned)encrypted, (unsigned)hooks_dropped());
-    else if (!strcmp(cmd, "portal")) {  // portal IP PORT | portal
+    else if (!strcmp(cmd, "confend")) {
+        vpn_profile_t p;
+        const char *err = vp_parse_conf(conf, &p);
+        printf("vc conf: %s\n", err ? err : vpn_use_file(&p) == ESP_OK ? "used" : "not stored");
+        conf[0] = 0;
+    } else if (!strcmp(cmd, "foreign") || !strcmp(cmd, "home")) {  // T-Boot's network as if it was a foreign one
+        settings_t t;
+        settings_get(&t);
+        t.sta_ssid[0] = t.sta_psk[0] = 0;
+        if (cmd[0] == 'f') settings_tboot_wifi(t.sta_ssid, t.sta_psk);
+        settings_save(&t);
+        router_apply_uplink();
+        puts("vc network: ok");
+    } else if (!strcmp(cmd, "portal")) {  // portal IP PORT | portal
         portal_port = (uint16_t)atoi(b);
         strlcpy(portal, a, sizeof(portal));
         puts("vc portal: ok");
     } else if (!strcmp(cmd, "cut")) {  // the uplink swallows WireGuard
-        esp_netif_tcpip_exec(install_uplink, NULL);
         cut = a[0] == '1';
         printf("vc cut: %d\n", cut);
     } else puts("vc: unknown command");
